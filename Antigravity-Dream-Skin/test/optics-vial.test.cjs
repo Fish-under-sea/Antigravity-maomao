@@ -1203,18 +1203,18 @@ test("effort-slider mounts in real Antigravity model-selector-panel via React Fi
     panel.append(listWrap, usageSep, usageWrap);
     dom.body.append(panel);
 
-    assert.equal(EFFORT_SLIDER_REV, 6);
-    // Verify stale rev:5 hot-upgrade
+    assert.equal(EFFORT_SLIDER_REV, 7);
+    // Verify stale rev:6 hot-upgrade
     let staleDestroyed = 0;
-    dom.window.__agyMaomaoEffortSlider = { owner: "test-owner", rev: 5, destroy() { staleDestroyed++; } };
+    dom.window.__agyMaomaoEffortSlider = { owner: "test-owner", rev: 6, destroy() { staleDestroyed++; } };
 
     const st = installEffortSlider({
       owner: "test-owner",
       effortSlider: { enabled: true, rememberPerModel: true, crystalOrchestrator: true },
     });
-    assert.equal(staleDestroyed, 1, "EFFORT_SLIDER_REV=6 must replace stale rev:5 instance");
+    assert.equal(staleDestroyed, 1, "EFFORT_SLIDER_REV=7 must replace stale rev:6 instance");
     assert.equal(st.applied, true);
-    assert.equal(st.rev, 6);
+    assert.equal(st.rev, 7);
     assert.equal(st.surfaceMode, "dark");
     assert.equal(st.mountedCount, 1);
     assert.deepEqual(st.modes, ["starlight"]);
@@ -1296,6 +1296,21 @@ test("effort-slider mounts in real Antigravity model-selector-panel via React Fi
     assert.ok(card.querySelector(".maomao-crystal-lock"), "crystal bar displays right-side padlock icon");
     assert.match(card.querySelector(".maomao-effort-sub").textContent, /Gemini 4 Neon/);
 
+    // Regression: switching AWAY from Orchestrator to an effort-group model MUST NOT get trapped on Orchestrator!
+    carbonRow.click();
+    assert.equal(currentSelected.label, "Gemini 4 Carbon (Medium)", "clicking Gemini 4 Carbon while on Orchestrator must switch to Gemini 4 Carbon");
+    assert.equal(card.getAttribute("data-maomao-effort"), "starlight");
+    assert.equal(card.querySelectorAll(".maomao-effort-stop").length, 3);
+
+    orchRow.click();
+    assert.equal(currentSelected.label, "Orchestrator (Neon)");
+    neonRow.click();
+    assert.equal(currentSelected.label, "Gemini 4 Neon (XHigh)", "clicking Gemini 4 Neon while on Orchestrator must switch and restore Extra High");
+    assert.equal(card.getAttribute("data-maomao-effort"), "starlight");
+    assert.equal(card.querySelector('[data-testid="maomao-effort-value"]').textContent, "Extra High");
+
+    orchRow.click();
+    assert.equal(currentSelected.label, "Orchestrator (Neon)");
     claudeRow.click();
     assert.equal(currentSelected.label, "Claude Sonnet 4.6 (Thinking)");
     assert.equal(card.getAttribute("data-maomao-effort"), "crystal");

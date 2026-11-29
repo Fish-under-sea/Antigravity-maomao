@@ -22,7 +22,7 @@
  */
 function installEffortSlider(config) {
   const KEY = "__agyMaomaoEffortSlider";
-  const REV = 6;
+  const REV = 7;
   const STYLE_ID = "agy-maomao-effort-slider-style";
 
   function normalizeConfig(raw) {
@@ -527,13 +527,21 @@ function installEffortSlider(config) {
   function resolveProfileFromContext(ctx, overrideTarget, panel) {
     if (!ctx) return null;
     const mem = readMemory();
-    const selected = overrideTarget?.modelOption || ctx.selectedModel;
+    const hasExplicitOverride = Boolean(
+      overrideTarget &&
+        (overrideTarget.isOrchestrator === true ||
+          overrideTarget.isOrchestrator === false ||
+          overrideTarget.baseName ||
+          overrideTarget.modelOption)
+    );
+    const selected = overrideTarget?.modelOption || (hasExplicitOverride ? null : ctx.selectedModel);
 
-    // 1. Orchestrator / Auto mode
+    // 1. Orchestrator / Auto mode — NEVER inherit Orchestrator from ctx.selectedModel when user explicitly clicked another model!
     const wantsOrchestrator =
-      Boolean(overrideTarget?.isOrchestrator) ||
-      (selected && isOrchestratorOption(selected)) ||
-      (overrideTarget?.baseName && /^orchestrator\b/i.test(overrideTarget.baseName));
+      overrideTarget?.isOrchestrator === true ||
+      (overrideTarget?.isOrchestrator !== false &&
+        ((selected && isOrchestratorOption(selected)) ||
+          (overrideTarget?.baseName && /^orchestrator\b/i.test(overrideTarget.baseName))));
 
     if (wantsOrchestrator) {
       let plannerLabel = "";
@@ -545,32 +553,38 @@ function installEffortSlider(config) {
         plannerLabel = ctx.orchestratorDefaultPlanner.label;
       }
       const plannerBase = plannerLabel ? extractBaseModelName(plannerLabel) : "";
+      const activeOrchOption =
+        (overrideTarget?.modelOption && isOrchestratorOption(overrideTarget.modelOption) && overrideTarget.modelOption) ||
+        (ctx.selectedModel && isOrchestratorOption(ctx.selectedModel) && ctx.selectedModel) ||
+        ctx.orchestratorModelOption ||
+        selected;
       return {
         mode: "crystal",
         isOrchestrator: true,
         locked: true,
         baseName: "Orchestrator",
         subtitle: plannerBase ? "· " + plannerBase : "",
-        levels: [{ key: "auto", label: "Auto", option: ctx.orchestratorModelOption || selected }],
+        levels: [{ key: "auto", label: "Auto", option: activeOrchOption }],
         currentIndex: 0,
         currentKey: "auto",
         currentLabel: "Auto",
-        modelOption: ctx.orchestratorModelOption || selected,
+        modelOption: activeOrchOption,
       };
     }
 
     // 2. Multi-tier effort model group
     let baseName = overrideTarget?.baseName || "";
     let activeEffortKey = "";
-    if (selected && typeof selected.label === "string") {
-      const parsed = parseModelLabel(selected.label);
+    const refSelected = overrideTarget?.modelOption || ctx.selectedModel;
+    if (refSelected && typeof refSelected.label === "string" && !isOrchestratorOption(refSelected)) {
+      const parsed = parseModelLabel(refSelected.label);
       if (parsed) {
         if (!baseName) baseName = parsed.base;
         if (parsed.isKnownEffort && normalizeBaseSlug(parsed.base) === normalizeBaseSlug(baseName)) {
           activeEffortKey = parsed.effortKey;
         }
       } else if (!baseName) {
-        baseName = selected.label;
+        baseName = refSelected.label;
       }
     }
 
@@ -1571,7 +1585,10 @@ body:has([data-testid="model-selector-panel"].maomao-effort-panel-enhanced) div[
     function onPanelUpCapture(ev) {
       if (ev?.target?.closest?.("[data-maomao-effort-section]")) return;
       const hit = findClickableModelRow(ev?.target);
-      if (!hit || !resolveRowCommitTarget(cachedCtx, hit)) return;
+      if (!hit) return;
+      const ctx = cachedCtx || readFiberContext(panel);
+      if (ctx) cachedCtx = ctx;
+      if (!resolveRowCommitTarget(ctx, hit)) return;
       // Verified commit target exists: stop Base UI mouseup/pointerup from dismissing panel before click commits
       ev.stopPropagation?.();
       ev.stopImmediatePropagation?.();
@@ -2031,6 +2048,6 @@ body:has([data-testid="model-selector-panel"].maomao-effort-panel-enhanced) div[
 }
 
 module.exports = {
-  EFFORT_SLIDER_REV: 6,
+  EFFORT_SLIDER_REV: 7,
   installEffortSlider,
 };
