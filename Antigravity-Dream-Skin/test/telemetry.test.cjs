@@ -362,6 +362,103 @@ test('requestEvents excludes TTFT for genuine streaming (>=500ms & >=20 output t
 
   assert.equal(events[2].tpsMode, 'whole');
   assert.equal(events[2].tps, 5); // 10 / (1 + 1)s
+
+  // Session summary and dashboard aggregation must ignore short/buffered whole-mode turns
+  // so multi-second TTFT tool calls cannot drag latestTps/tps down to ~7 tok/s or inflate recentCalls
+  const appDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-tps-filter-'));
+  try {
+    telemetryDb.clearTelemetryCaches();
+    const now = Date.parse('2026-11-26T14:00:00Z');
+    createConversationDb(appDataDir, 'conv-tps-mix', {
+      generations: [
+        buildGenerationBlob({
+          requestId: 'r-stream-1',
+          stepIndices: [0],
+          modelName: 'Gemini 4 Neon (XHigh)',
+          inputTokens: 10000,
+          cacheReadTokens: 90000,
+          outputTokens: 1600,
+          ttftMs: 9000,
+          streamingMs: 10000, // 160.0 tok/s (genuine stream)
+        }),
+        buildGenerationBlob({
+          requestId: 'r-short-tool',
+          stepIndices: [1],
+          modelName: 'Gemini 4 Neon (XHigh)',
+          inputTokens: 10000,
+          cacheReadTokens: 90000,
+          outputTokens: 70,
+          ttftMs: 9722,
+          streamingMs: 266, // short tool call: wholeTps=7.0, raw=263 (must NOT overwrite latestTps!)
+        }),
+        buildGenerationBlob({
+          requestId: 'r-buffered-burst',
+          stepIndices: [2],
+          modelName: 'Gemini 4 Neon (XHigh)',
+          inputTokens: 10000,
+          cacheReadTokens: 90000,
+          outputTokens: 66,
+          ttftMs: 8012,
+          streamingMs: 1, // single-chunk burst: raw=66000 tok/s, whole=8.2 (must be null in recentCalls!)
+        }),
+        buildGenerationBlob({
+          requestId: 'r-server-flush-spike',
+          stepIndices: [3],
+          modelName: 'Gemini 4 Neon (XHigh)',
+          inputTokens: 10000,
+          cacheReadTokens: 90000,
+          outputTokens: 2587,
+          ttftMs: 26390,
+          streamingMs: 532, // server-buffered tool-call flush: 4863.7 tok/s spike (must be excluded!)
+        }),
+      ],
+      steps: [
+        { idx: 0, step_type: 14, status: 3, metadata: buildStepMetadata(now) },
+        { idx: 1, step_type: 15, status: 3, metadata: buildStepMetadata(now + 15000) },
+        { idx: 2, step_type: 15, status: 3, metadata: buildStepMetadata(now + 30000) },
+        { idx: 3, step_type: 15, status: 3, metadata: buildStepMetadata(now + 45000) },
+      ],
+    });
+    createConversationDb(appDataDir, 'conv-tps-short-only', {
+      generations: [
+        buildGenerationBlob({
+          requestId: 'r-only-short',
+          stepIndices: [0],
+          modelName: 'Gemini 4 Neon (XHigh)',
+          inputTokens: 5000,
+          cacheReadTokens: 0,
+          outputTokens: 65,
+          ttftMs: 9500,
+          streamingMs: 200,
+        }),
+      ],
+      steps: [{ idx: 0, step_type: 14, status: 3, metadata: buildStepMetadata(now + 40000) }],
+    });
+
+    const mixTel = telemetryDb.getConversationTelemetry(appDataDir, 'conv-tps-mix', { strict: true });
+    assert.equal(mixTel.tps, 160);
+    assert.equal(mixTel.latestTps, 160);
+
+    const shortOnlyTel = telemetryDb.getConversationTelemetry(appDataDir, 'conv-tps-short-only', { strict: true });
+    assert.equal(shortOnlyTel.tps, null);
+    assert.equal(shortOnlyTel.latestTps, null);
+
+    const dash = telemetryDb.getUsageDashboard(appDataDir, { range: 'all', now: now + 60000, force: true });
+    const neonModel = dash.models.find((m) => m.id === 'gemini-4-neon');
+    assert.equal(neonModel.avgTps, 160);
+    assert.equal(neonModel.peakTps, 160);
+
+    const burstCall = dash.recentCalls.find((c) => c.requestId === 'r-buffered-burst');
+    const spikeCall = dash.recentCalls.find((c) => c.requestId === 'r-server-flush-spike');
+    const shortCall = dash.recentCalls.find((c) => c.requestId === 'r-short-tool');
+    const streamCall = dash.recentCalls.find((c) => c.requestId === 'r-stream-1');
+    assert.equal(burstCall.tps, null);
+    assert.equal(spikeCall.tps, null);
+    assert.equal(shortCall.tps, null);
+    assert.equal(streamCall.tps, 160);
+  } finally {
+    fs.rmSync(appDataDir, { recursive: true, force: true });
+  }
 });
 
 /* ==========================================================================

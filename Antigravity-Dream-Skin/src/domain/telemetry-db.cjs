@@ -967,6 +967,20 @@ function resolveDefaultConversationId(appDataDir) {
   return '';
 }
 
+const MAX_PLAUSIBLE_STREAM_TPS = 1500;
+
+function isReliableStreamTps(r) {
+  return Boolean(
+    r &&
+    r.tpsMode === 'stream' &&
+    Number.isFinite(r.tps) &&
+    r.tps > 0 &&
+    r.tps <= MAX_PLAUSIBLE_STREAM_TPS &&
+    r.outputTokens > 0 &&
+    r.streamingMs > 0
+  );
+}
+
 function summarizeSingleSession(dir, conversationId, database, steps) {
   const requests = database ? requestEvents(database, conversationId) : [];
 
@@ -1042,13 +1056,15 @@ function summarizeSingleSession(dir, conversationId, database, steps) {
     || (latestGen && latestGen.role)
     || '';
 
-  const speeds = requests.map((r) => r.tps).filter(Number.isFinite);
-  const completeReqs = requests.filter((r) => r.tps != null && r.outputTokens > 0);
-  const totalTpsDuration = completeReqs.reduce((sum, r) => sum + (r.tpsDurationMs > 0 ? r.tpsDurationMs : (r.durationMs || 0)), 0);
-  const tps = totalTpsDuration > 0
-    ? Number(((completeReqs.reduce((sum, r) => sum + r.outputTokens, 0) * 1000) / totalTpsDuration).toFixed(1))
+  // Only genuine streamed responses (`streamingMs >= 500 && outputTokens >= 20`, <= 1500 tok/s)
+  // provide reliable decode speed: short tool calls mix multi-second TTFT into `whole` mode
+  // (dropping to ~7 tok/s), while buffered tool-call flushes produce impossible 2000+ tok/s spikes.
+  const streamedReqs = requests.filter(isReliableStreamTps);
+  const totalStreamDuration = streamedReqs.reduce((sum, r) => sum + r.streamingMs, 0);
+  const tps = totalStreamDuration > 0
+    ? Number(((streamedReqs.reduce((sum, r) => sum + r.outputTokens, 0) * 1000) / totalStreamDuration).toFixed(1))
     : null;
-  const latestTps = speeds.length ? speeds[speeds.length - 1] : null;
+  const latestTps = streamedReqs.length ? streamedReqs[streamedReqs.length - 1].tps : null;
 
   const ttfts = requests.map((r) => r.ttftMs).filter((v) => Number.isFinite(v) && v >= 0);
   const ttftSeconds = ttfts.length
@@ -1606,12 +1622,10 @@ function getUsageDashboard(appDataDir, opts = {}) {
       m.costSum += rCostUsd;
       m.priced++;
     }
-    const speedDur = r.tpsDurationMs > 0 ? r.tpsDurationMs : r.durationMs;
-    if (speedDur > 0 && outTok > 0) {
+    if (isReliableStreamTps(r)) {
       m.speedOutput += outTok;
-      m.speedDuration += speedDur;
-      const curTps = r.tps != null ? r.tps : (outTok * 1000) / speedDur;
-      m.peakTps = m.peakTps == null ? curTps : Math.max(m.peakTps, curTps);
+      m.speedDuration += r.streamingMs;
+      m.peakTps = m.peakTps == null ? r.tps : Math.max(m.peakTps, r.tps);
     }
   }
 
@@ -1657,9 +1671,7 @@ function getUsageDashboard(appDataDir, opts = {}) {
       const durationMs = Number.isFinite(r.ttftMs) && Number.isFinite(r.streamingMs)
         ? Math.round(r.ttftMs + r.streamingMs)
         : (Number.isFinite(r.stepDurationMs) && r.stepDurationMs > 0 ? Math.round(r.stepDurationMs) : null);
-      const tps = Number.isFinite(r.streamingMs) && r.streamingMs > 0 && outputTokens > 0
-        ? Number((outputTokens / (r.streamingMs / 1000)).toFixed(1))
-        : null;
+      const tps = isReliableStreamTps(r) ? r.tps : null;
       const totalInCall = inputTokens + cacheReadTokens;
       const cacheHitRate = totalInCall > 0
         ? Number(((cacheReadTokens / totalInCall) * 100).toFixed(1))
