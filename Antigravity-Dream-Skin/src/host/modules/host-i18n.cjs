@@ -26,7 +26,7 @@ const {
 
 const HOST_I18N_KEY = "__agyMaomaoHostI18n";
 const SWARM_I18N_KEY = "__agyMaomaoSwarmI18n";
-const HOST_I18N_REV = 3;
+const HOST_I18N_REV = 4;
 const SWARM_I18N_REV = 2;
 
 function serializeRules(rules) {
@@ -60,10 +60,26 @@ function buildInstaller({
   const IS_SWARM = ${isSwarmLiteral};
   const PROTECTED_RE = new RegExp(${protSrcJson}, ${protFlagsJson});
   const EXACT_MAP = ${exactJson};
+  const LOWER_MAP = new Map();
+  for (const k in EXACT_MAP) {
+    if (Object.prototype.hasOwnProperty.call(EXACT_MAP, k)) {
+      const lk = k.toLowerCase();
+      if (!LOWER_MAP.has(lk)) LOWER_MAP.set(lk, EXACT_MAP[k]);
+    }
+  }
   const RAW_RULES = ${rulesJson};
   const PATTERN_RULES = RAW_RULES.map(function (item) {
     return { regex: new RegExp(item[0], item[1]), replacement: item[2] };
   });
+  const STRING_CACHE = new Map();
+  const MAX_STRING_CACHE = 4000;
+  function cachePut(key, val) {
+    if (STRING_CACHE.size >= MAX_STRING_CACHE) {
+      const firstKey = STRING_CACHE.keys().next().value;
+      if (firstKey !== undefined) STRING_CACHE.delete(firstKey);
+    }
+    STRING_CACHE.set(key, val);
+  }
   const TEXT_EXCLUDED = ${textExclJson};
   const ATTR_EXCLUDED = ${attrExclJson};
   const ATTRS = ["placeholder", "title", "aria-label"];
@@ -136,6 +152,7 @@ function buildInstaller({
   // Optional custom extra dictionary passed via config (strictly red-line filtered)
   const BASE_DICT_SIZE = Object.keys(EXACT_MAP).length;
   let extraExact = {};
+  let extraLower = new Map();
   function extractDictMap(c) {
     if (!c || typeof c !== "object") return null;
     const candidate = c.dict !== undefined ? c.dict : c.extraDict;
@@ -146,7 +163,11 @@ function buildInstaller({
   function syncExtraDict(c, mergeExisting) {
     const custom = extractDictMap(c);
     if (!custom) {
-      if (!mergeExisting) extraExact = {};
+      if (!mergeExisting) {
+        extraExact = {};
+        extraLower = new Map();
+        STRING_CACHE.clear();
+      }
       return false;
     }
     const next = mergeExisting ? Object.assign({}, extraExact) : {};
@@ -159,6 +180,12 @@ function buildInstaller({
       }
     }
     extraExact = next;
+    extraLower = new Map();
+    for (const k of Object.keys(extraExact)) {
+      const lk = k.toLowerCase();
+      if (!extraLower.has(lk)) extraLower.set(lk, extraExact[k]);
+    }
+    if (changed) STRING_CACHE.clear();
     return changed;
   }
   function computeDictSize() {
@@ -184,19 +211,41 @@ function buildInstaller({
     if (!trimmed) return null;
     // RED-LINE GUARD: Never translate model names or thinking/reasoning effort labels
     if (isProtectedModelOrEffortText(trimmed)) return null;
+    if (STRING_CACHE.has(trimmed)) {
+      return STRING_CACHE.get(trimmed);
+    }
     if (Object.prototype.hasOwnProperty.call(extraExact, trimmed)) {
-      return extraExact[trimmed];
+      const val = extraExact[trimmed];
+      cachePut(trimmed, val);
+      return val;
     }
     if (Object.prototype.hasOwnProperty.call(EXACT_MAP, trimmed)) {
-      return EXACT_MAP[trimmed];
+      const val = EXACT_MAP[trimmed];
+      cachePut(trimmed, val);
+      return val;
+    }
+    const lower = trimmed.toLowerCase();
+    if (extraLower.has(lower)) {
+      const val = extraLower.get(lower);
+      cachePut(trimmed, val);
+      return val;
+    }
+    if (LOWER_MAP.has(lower)) {
+      const val = LOWER_MAP.get(lower);
+      cachePut(trimmed, val);
+      return val;
     }
     for (let i = 0; i < PATTERN_RULES.length; i++) {
       const rule = PATTERN_RULES[i];
       if (rule.regex.test(trimmed)) {
         const out = trimmed.replace(rule.regex, rule.replacement);
-        if (out && out !== trimmed) return out;
+        if (out && out !== trimmed) {
+          cachePut(trimmed, out);
+          return out;
+        }
       }
     }
+    cachePut(trimmed, null);
     return null;
   }
 
@@ -885,7 +934,9 @@ const HOST_TEXT_EXCLUDED = [
   '[data-testid*="model-name"]',
   '[data-testid*="model-label"]',
   '[data-testid*="effort-option"]',
+  '[data-testid="orchestrator-picker-effort"]',
   "[data-agy-effort-slider]",
+  "[data-maomao-effort]",
   "[data-agy-maomao-ui]",
   "[data-agy-maomao-no-i18n]",
 ].join(",");
@@ -908,7 +959,9 @@ const HOST_ATTR_EXCLUDED = [
   '[data-testid="model-selector-trigger"]',
   '[data-testid*="model-name"]',
   '[data-testid*="effort-option"]',
+  '[data-testid="orchestrator-picker-effort"]',
   "[data-agy-effort-slider]",
+  "[data-maomao-effort]",
   "[data-agy-maomao-ui]",
   "[data-agy-maomao-no-i18n]",
 ].join(",");
@@ -961,7 +1014,7 @@ const installHostI18n = buildInstaller({
   textExcludeSelector: HOST_TEXT_EXCLUDED,
   attrExcludeSelector: HOST_ATTR_EXCLUDED,
   thirdPartyCheckExpr:
-    "Boolean(window.__AGY_SWARM_I18N__ || window.__agyLocalization || window.__agyI18n || window.__AGY_ZH_CN__ || (typeof document.querySelector === 'function' && document.querySelector('[data-agy-i18n],[data-ag-zh-widget],[data-agy-original-placeholder]')))",
+    "Boolean(window.__AGY_SWARM_I18N__ || window.__agyDomTranslatorInitialized || window.__agyLocalization || window.__agyI18n || window.__AGY_ZH_CN__ || (typeof document.querySelector === 'function' && document.querySelector('[data-agy-i18n],[data-ag-zh-widget],[data-agy-original-placeholder]')))",
   isSwarm: false,
 });
 

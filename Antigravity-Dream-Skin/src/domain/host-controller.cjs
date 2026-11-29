@@ -68,7 +68,7 @@ function loadDefaultFeatureModules() {
       composerBeam: pickRev(beamMod, ["COMPOSER_BEAM_REV", "REV"], 3),
       embeddedPet: pickRev(petMod, ["EMBEDDED_PET_REV", "REV"], 3),
       motionFx: pickRev(motionMod, ["MOTION_FX_REV", "REV"], 2),
-      hostI18n: pickRev(i18nMod, ["HOST_I18N_REV", "REV"], 3),
+      hostI18n: pickRev(i18nMod, ["HOST_I18N_REV", "REV"], 4),
       swarmI18n: pickRev(i18nMod, ["SWARM_I18N_REV", "REV"], 2),
       workbench: pickRev(workbenchMod, ["WORKBENCH_REV", "REV"], 5),
     },
@@ -344,7 +344,7 @@ class HostController {
   #refreshDiskI18nModules() {
     if (this.customFeatureModules) return;
     try {
-      for (const rel of ["../host/modules/i18n-dict.cjs", "../host/modules/host-i18n.cjs"]) {
+      for (const rel of ["../host/modules/i18n-dict-ext.cjs", "../host/modules/i18n-dict.cjs", "../host/modules/host-i18n.cjs"]) {
         try {
           const resolved = require.resolve(rel);
           delete require.cache[resolved];
@@ -355,7 +355,7 @@ class HostController {
         this.featureModules.hostI18n = fresh.installHostI18n || this.featureModules.hostI18n;
         this.featureModules.swarmI18n = fresh.installSwarmI18n || this.featureModules.swarmI18n;
         if (!this.featureModules.revs) this.featureModules.revs = {};
-        this.featureModules.revs.hostI18n = pickRev(fresh, ["HOST_I18N_REV", "REV"], this.featureModules.revs.hostI18n || 3);
+        this.featureModules.revs.hostI18n = pickRev(fresh, ["HOST_I18N_REV", "REV"], this.featureModules.revs.hostI18n || 4);
         this.featureModules.revs.swarmI18n = pickRev(fresh, ["SWARM_I18N_REV", "REV"], this.featureModules.revs.swarmI18n || 2);
       }
     } catch {}

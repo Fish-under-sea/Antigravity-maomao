@@ -1405,8 +1405,8 @@ test("installWorkbenchEnhancer REV 6 renders 6-slice SVG Radial Pie Ring, handle
 // ---------------------------------------------------------------------------
 // 6. Typing / Backspace zero-overhead MutationObserver fast-skip & grace window
 // ---------------------------------------------------------------------------
-test("host-i18n REV 3 and workbench-enhancer REV 6 fast-skip editable/composer mutations and defer during typing grace window (0ms typing/backspace overhead)", async () => {
-  assert.equal(HOST_I18N_REV, 3);
+test("host-i18n REV 4 and workbench-enhancer REV 6 fast-skip editable/composer mutations and defer during typing grace window (0ms typing/backspace overhead)", async () => {
+  assert.equal(HOST_I18N_REV, 4);
   assert.equal(SWARM_I18N_REV, 2);
   assert.equal(WORKBENCH_REV, 6);
 
@@ -1433,7 +1433,7 @@ test("host-i18n REV 3 and workbench-enhancer REV 6 fast-skip editable/composer m
   dom.document.activeElement = lexical;
 
   const i18nSt = dom.runSelfContained(installHostI18n, { owner: "perf-test", mode: "on" });
-  assert.equal(i18nSt.rev, 3);
+  assert.equal(i18nSt.rev, 4);
 
   const wbSt = dom.runSelfContained(installWorkbenchEnhancer, {
     owner: "perf-test",
@@ -1633,8 +1633,8 @@ test("workbench-enhancer REV 6 strips any outer square box on radial menu and ad
 // 9. host-i18n REV 3 & swarm-i18n REV 2 reload(), forceRescan(), breakerEpoch,
 //    red-line override filtering, and SPA #root replacement self-heal
 // ---------------------------------------------------------------------------
-test("host-i18n REV 3 & swarm-i18n REV 2 support reload() breaker reset + hot dict merge with red-line guard, forceRescan(), and #root / SPA auto self-heal", async () => {
-  assert.equal(HOST_I18N_REV, 3);
+test("host-i18n REV 4 & swarm-i18n REV 2 support absorbed 5000+ dictionary, case-insensitive lookup, reload() breaker reset + red-line guard, and #root / SPA auto self-heal", async () => {
+  assert.equal(HOST_I18N_REV, 4);
   assert.equal(SWARM_I18N_REV, 2);
 
   const dom = createMockDom();
@@ -1646,6 +1646,18 @@ test("host-i18n REV 3 & swarm-i18n REV 2 support reload() breaker reset + hot di
   const txtSettings = dom.createTextNode("Settings");
   btnSettings.appendChild(txtSettings);
   root1.appendChild(btnSettings);
+
+  const absorbedLabel = dom.createElement("span");
+  absorbedLabel.appendChild(dom.createTextNode("WELCOME TO THE NEW ANTIGRAVITY!"));
+  root1.appendChild(absorbedLabel);
+
+  const greetingLabel = dom.createElement("span");
+  greetingLabel.appendChild(dom.createTextNode("Hey Fish, what should we build today?"));
+  root1.appendChild(greetingLabel);
+
+  const toolStepLabel = dom.createElement("span");
+  toolStepLabel.appendChild(dom.createTextNode("Explored 3 files, ran 2 commands, edited 1 file"));
+  root1.appendChild(toolStepLabel);
 
   const customLabel = dom.createElement("span");
   customLabel.appendChild(dom.createTextNode("Custom Release Channel"));
@@ -1660,12 +1672,15 @@ test("host-i18n REV 3 & swarm-i18n REV 2 support reload() breaker reset + hot di
   root1.appendChild(effortEl);
 
   const st0 = dom.runSelfContained(installHostI18n, { owner: "reload-owner", mode: "on" });
-  assert.equal(st0.rev, 3);
+  assert.equal(st0.rev, 4);
   assert.equal(st0.reloadedAt, 0);
-  assert.ok(st0.dictSize >= 200);
+  assert.ok(st0.dictSize >= 5000, `expected absorbed dictionary >= 5000 entries, got ${st0.dictSize}`);
   assert.equal(st0.rescanCount, 1);
   assert.equal(st0.trippedNodeCount, 0);
   assert.equal(btnSettings.textContent, "设置");
+  assert.equal(absorbedLabel.textContent, "欢迎使用全新 Antigravity！");
+  assert.equal(greetingLabel.textContent, "嘿，Fish，今天想构建点什么？");
+  assert.equal(toolStepLabel.textContent, "已探索 3 个文件，已执行 2 条命令，已编辑 1 个文件");
   assert.equal(customLabel.textContent, "Custom Release Channel");
 
   // Trip ping-pong breaker on txtSettings

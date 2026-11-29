@@ -22,7 +22,7 @@
  */
 function installEffortSlider(config) {
   const KEY = "__agyMaomaoEffortSlider";
-  const REV = 5;
+  const REV = 6;
   const STYLE_ID = "agy-maomao-effort-slider-style";
 
   function normalizeConfig(raw) {
@@ -181,21 +181,21 @@ function installEffortSlider(config) {
     } catch {}
   }
 
-  // ---- Label & Effort Parsing (Strict English Preservation) ----
+  // ---- Label & Effort Parsing (Strict English Preservation + Third-Party CN Resilience) ----
   function normalizeEffortKey(raw) {
     const s = String(raw || "")
-      .replace(/[✓✔•·()]+/g, " ")
+      .replace(/[✓✔•·()（）]+/g, " ")
       .replace(/\s+/g, " ")
       .trim()
       .toLowerCase();
     if (!s) return "";
-    if (s === "off") return "off";
-    if (s === "minimal" || s === "min") return "minimal";
-    if (s === "low") return "low";
-    if (s === "medium" || s === "med") return "medium";
-    if (s === "high") return "high";
-    if (s === "xhigh" || s === "extra high" || s === "extra-high" || s === "extra") return "xhigh";
-    if (s === "max") return "max";
+    if (s === "off" || s === "关闭") return "off";
+    if (s === "minimal" || s === "min" || s === "极低" || s === "最低") return "minimal";
+    if (s === "low" || s === "低") return "low";
+    if (s === "medium" || s === "med" || s === "中" || s === "中等") return "medium";
+    if (s === "high" || s === "高") return "high";
+    if (s === "xhigh" || s === "extra high" || s === "extra-high" || s === "extra" || s === "极高" || s === "超高") return "xhigh";
+    if (s === "max" || s === "maximum" || s === "最高" || s === "最大") return "max";
     return "";
   }
 
@@ -223,7 +223,7 @@ function installEffortSlider(config) {
   function parseModelLabel(label) {
     const s = String(label || "").replace(/\s+/g, " ").trim();
     if (!s) return null;
-    const paren = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(s);
+    const paren = /^(.+?)\s*[(\（]([^()\（\）]+)[)\）]\s*$/.exec(s);
     if (paren) {
       const base = paren[1].trim();
       const inside = paren[2].trim();
@@ -235,7 +235,7 @@ function installEffortSlider(config) {
         isKnownEffort: Boolean(key),
       };
     }
-    const tail = /^(.+?)\s+(Extra[\s-]+High|XHigh|Minimal|Medium|High|Low|Off|Max|Auto|Thinking)\s*$/i.exec(s);
+    const tail = /^(.+?)\s+(Extra[\s-]+High|XHigh|Minimal|Medium|High|Low|Off|Max|Auto|Thinking|极高|超高|最高|最大|极低|最低|中等|关闭|高|中|低)\s*$/i.exec(s);
     if (tail) {
       const base = tail[1].trim();
       const rawTier = tail[2].trim();
@@ -2031,6 +2031,6 @@ body:has([data-testid="model-selector-panel"].maomao-effort-panel-enhanced) div[
 }
 
 module.exports = {
-  EFFORT_SLIDER_REV: 5,
+  EFFORT_SLIDER_REV: 6,
   installEffortSlider,
 };

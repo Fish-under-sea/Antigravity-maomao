@@ -1062,7 +1062,7 @@ test('HostController detects AGY build/version changes across restarts and reloa
      hostBuild:{agyVersion:'2.35.1',fingerprint:'2.35.1|Electron/45|new-bundle'}
     };
    }
-   if(expr.startsWith('({telemetryBar:'))return {hostI18n:{owner:'ver-owner',rev:3,stale:false}};
+   if(expr.startsWith('({telemetryBar:'))return {hostI18n:{owner:'ver-owner',rev:4,stale:false}};
    if(expr.includes('__agyMaomaoHostI18n.reload'))return {ok:true,dictSize:42,reloadedAt:Date.now()};
    return {applied:true,dictSize:42};
   },

@@ -694,13 +694,57 @@ const RAW_HOST_EXACT_MAP = {
   "Window": "窗口",
 };
 
+const { EXT_HOST_EXACT_MAP } = require("./i18n-dict-ext.cjs");
+
 const HOST_EXACT_MAP = Object.freeze(
   Object.fromEntries(
-    Object.entries(RAW_HOST_EXACT_MAP).filter(([k]) => !isProtectedModelOrEffortText(k))
+    Object.entries(Object.assign({}, EXT_HOST_EXACT_MAP, RAW_HOST_EXACT_MAP)).filter(
+      ([k]) => !isProtectedModelOrEffortText(k)
+    )
   )
 );
 
 const HOST_PATTERN_RULES = Object.freeze([
+  // Home greetings
+  { regex: /^Hey there,\s*what should we build today\?$/i, replacement: "嘿，今天想构建点什么？" },
+  { regex: /^Hey\s+(.+?),\s*what should we build today\?$/i, replacement: "嘿，$1，今天想构建点什么？" },
+  { regex: /^Welcome back,\s*(.+?)\.\s*Where should we pick up\?$/i, replacement: "欢迎回来，$1。我们从哪里继续？" },
+  { regex: /^Welcome back\.\s*Where should we pick up\?$/i, replacement: "欢迎回来。我们从哪里继续？" },
+  { regex: /^Good to see you,\s*(.+?)\.\s*What's next\?$/i, replacement: "很高兴见到你，$1。接下来做什么？" },
+  { regex: /^Good to see you\.\s*What's next\?$/i, replacement: "很高兴见到你。接下来做什么？" },
+
+  // Send / queue / quote / btw tooltips & shortcut hints
+  { regex: /^Send Message\s+(\(?(?:(?:Ctrl|Cmd|Alt|Shift|Option|Meta)\+)*Enter\)?|\(?[⌘⌥⌃⇧]*[⏎↵]\)?)$/i, replacement: "发送消息 $1" },
+  { regex: /^Queue Message\s+(\(?(?:(?:Ctrl|Cmd|Alt|Shift|Option|Meta)\+)*Enter\)?|\(?[⌘⌥⌃⇧]*[⏎↵]\)?)$/i, replacement: "排队发送消息 $1" },
+  { regex: /^Send Immediately\s+(\(?(?:(?:Ctrl|Cmd|Alt|Shift|Option|Meta)\+)*Enter\)?|\(?[⌘⌥⌃⇧]*[⏎↵]\)?)$/i, replacement: "立即发送 $1" },
+  { regex: /^(.+?)\s+Queues after the turn$/, replacement: "$1 在当前回合结束后排队" },
+  { regex: /^(.+?)\s+Sends immediately$/, replacement: "$1 立即发送" },
+  { regex: /^(.+?)\s+On empty prompt, sends next in queue$/, replacement: "$1 输入框为空时，发送队列中的下一条" },
+  { regex: /^Quote\s+((?:Ctrl|Cmd)(?:\+[a-zA-Z0-9]+)+)$/i, replacement: "引用 $1" },
+  { regex: /^Ask(?:\s+|\s*\/\s*)btw\s+((?:Ctrl|Cmd)(?:\+[a-zA-Z0-9]+)+)$/i, replacement: "通过 /btw 提问 $1" },
+  { regex: /^Ask(?:\s+|\s*\/\s*)btw$/i, replacement: "通过 /btw 提问" },
+
+  // Agent execution groups & tool step summaries
+  { regex: /^Explored\s+(\d+)\s+files?,\s*ran\s+(\d+)\s+commands?,\s*edited\s+(\d+)\s+artifacts?$/i, replacement: "已探索 $1 个文件，已执行 $2 条命令，已编辑 $3 个工件" },
+  { regex: /^Explored\s+(\d+)\s+files?,\s*ran\s+(\d+)\s+commands?,\s*edited\s+(\d+)\s+files?$/i, replacement: "已探索 $1 个文件，已执行 $2 条命令，已编辑 $3 个文件" },
+  { regex: /^Exploring\s+(\d+)\s+files?,\s*running\s+(\d+)\s+commands?,\s*editing\s+(\d+)\s+artifacts?$/i, replacement: "正在探索 $1 个文件，正在运行 $2 条命令，正在编辑 $3 个工件" },
+  { regex: /^Exploring\s+(\d+)\s+files?,\s*running\s+(\d+)\s+commands?,\s*editing\s+(\d+)\s+files?$/i, replacement: "正在探索 $1 个文件，正在运行 $2 条命令，正在编辑 $3 个文件" },
+  { regex: /^Explored\s+(\d+)\s+files?,\s*ran\s+(\d+)\s+commands?$/i, replacement: "已探索 $1 个文件，已执行 $2 条命令" },
+  { regex: /^Exploring\s+(\d+)\s+files?,\s*running\s+(\d+)\s+commands?$/i, replacement: "正在探索 $1 个文件，正在运行 $2 条命令" },
+  { regex: /^Ran\s+(\d+)\s+commands?$/i, replacement: "已运行 $1 条命令" },
+  { regex: /^Running\s+(\d+)\s+commands?$/i, replacement: "正在运行 $1 条命令" },
+  { regex: /^Explored\s+(\d+)\s+files?$/i, replacement: "已探索 $1 个文件" },
+  { regex: /^Exploring\s+(\d+)\s+files?$/i, replacement: "正在探索 $1 个文件" },
+  { regex: /^Edited\s+(\d+)\s+files?$/i, replacement: "已编辑 $1 个文件" },
+  { regex: /^Editing\s+(\d+)\s+files?$/i, replacement: "正在编辑 $1 个文件" },
+  { regex: /^Edited\s+(\d+)\s+artifacts?$/i, replacement: "已编辑 $1 个工件" },
+  { regex: /^Editing\s+(\d+)\s+artifacts?$/i, replacement: "正在编辑 $1 个工件" },
+  { regex: /^Ran\s+command:\s*(.+)$/i, replacement: "已运行命令：$1" },
+  { regex: /^Running\s+command:\s*(.+)$/i, replacement: "正在运行命令：$1" },
+  { regex: /^Waiting for command completion \(up to (\d+) seconds\)$/i, replacement: "等待命令执行完成（最多 $1 秒）" },
+  { regex: /^Site data cleared for (.+?)\.?$/i, replacement: "已清除 $1 的站点数据。" },
+  { regex: /^Could not clear site data for (.+?)\.?$/i, replacement: "无法清除 $1 的站点数据。" },
+
   // Thinking & working durations
   { regex: /^Thought\s+for\s+(\d+)\s*h\s+(\d+)\s*m\s+(\d+(?:\.\d+)?)\s*s$/i, replacement: "思考了 $1 小时 $2 分 $3 秒" },
   { regex: /^Thought\s+for\s+(\d+)\s*h\s+(\d+)\s*m$/i, replacement: "思考了 $1 小时 $2 分钟" },

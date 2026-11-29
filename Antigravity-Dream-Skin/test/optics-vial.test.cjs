@@ -1203,18 +1203,18 @@ test("effort-slider mounts in real Antigravity model-selector-panel via React Fi
     panel.append(listWrap, usageSep, usageWrap);
     dom.body.append(panel);
 
-    assert.equal(EFFORT_SLIDER_REV, 5);
-    // Verify stale rev:4 hot-upgrade
+    assert.equal(EFFORT_SLIDER_REV, 6);
+    // Verify stale rev:5 hot-upgrade
     let staleDestroyed = 0;
-    dom.window.__agyMaomaoEffortSlider = { owner: "test-owner", rev: 4, destroy() { staleDestroyed++; } };
+    dom.window.__agyMaomaoEffortSlider = { owner: "test-owner", rev: 5, destroy() { staleDestroyed++; } };
 
     const st = installEffortSlider({
       owner: "test-owner",
       effortSlider: { enabled: true, rememberPerModel: true, crystalOrchestrator: true },
     });
-    assert.equal(staleDestroyed, 1, "EFFORT_SLIDER_REV=5 must replace stale rev:4 instance");
+    assert.equal(staleDestroyed, 1, "EFFORT_SLIDER_REV=6 must replace stale rev:5 instance");
     assert.equal(st.applied, true);
-    assert.equal(st.rev, 5);
+    assert.equal(st.rev, 6);
     assert.equal(st.surfaceMode, "dark");
     assert.equal(st.mountedCount, 1);
     assert.deepEqual(st.modes, ["starlight"]);
