@@ -1,7 +1,7 @@
 // Serialized into the host by its existing local CDP endpoint. No app files are modified.
 async function installTheme(config) {
   const key = "__agyDreamSkinV2";
-  const THEME_REV = 27;
+  const THEME_REV = 28;
   if (window[key]) {
     if (window[key].owner && window[key].owner !== config.owner) {
       const dead = typeof window[key].lastSeen === "number" && Date.now() - window[key].lastSeen > 15000;
@@ -676,8 +676,13 @@ html.agy-dream-active-v2:has(body.dark-theme):root {
    box-shadow: inset 3px 0 #bda2f2, inset 0 0 0 1px #bda2f238 !important;
  }
 
- /* 顶栏与侧边栏保持同一视觉基底色，置顶层级避免菜单被主面板遮盖，并移除右侧三键黑框 */
- html.agy-dream-active-v2 :has(> [data-testid="title-menu-bar"]) {
+ /* 顶栏与侧边栏保持同一视觉基底色，抬高顶栏外层祖先层级避免液态玻璃 backdrop-filter 层叠上下文遮盖下拉菜单，并移除右侧三键黑框 */
+ html.agy-dream-active-v2 :is(
+   :has(> [data-testid="title-menu-bar"]),
+   :has(> :has(> [data-testid="title-menu-bar"])),
+   header:has([data-testid="title-menu-bar"]),
+   .titlebar:has([data-testid="title-menu-bar"])
+ ):not(html):not(body):not(#root):not(#app):not([data-agy-dream-root]) {
    position: relative !important;
    z-index: 60 !important;
  }
@@ -693,7 +698,8 @@ html.agy-dream-active-v2:has(body.dark-theme):root {
  html.agy-dream-active-v2 [data-agy-theme-style="star-neko"] [data-testid="title-menu-bar"] {
    background-image: radial-gradient(ellipse at 0 0, #a88ee51a, transparent 42%) !important;
  }
- html.agy-dream-active-v2 :is(header, [role=tablist], .titlebar):not([data-testid="title-menu-bar"]) {
+ /* 排除包裹 title-menu-bar 的外层顶栏容器，避免重复挂 backdrop-filter 制造额外层叠上下文锁死顶栏下拉菜单 */
+ html.agy-dream-active-v2 :is(header, [role=tablist], .titlebar):not([data-testid="title-menu-bar"]):not(:has([data-testid="title-menu-bar"])) {
    background-color: color-mix(in srgb, var(--lg-surface) var(--agy-glass-header-fill, 84%), transparent) !important;
    -webkit-backdrop-filter: var(--lg-filter-header, blur(14px) saturate(165%)) !important;
    backdrop-filter: var(--lg-filter-header, blur(14px) saturate(165%)) !important;
@@ -859,11 +865,12 @@ html.agy-dream-active-v2:has(body.dark-theme):root {
    border-radius: var(--agy-radius-inner, 11px) !important;
  }
 
- /* 仅对嵌套在低层级容器内的顶栏下拉与斜杠菜单提权置顶，绝不覆写 [role=dialog] / .toast-root 原生 z-index，避免设置弹窗遮盖内部 z-[6000] 模型下拉框或打乱右下角 Toast 堆叠顺序 */
+ /* 仅对顶栏下拉、非对话框独立菜单与斜杠菜单提权置顶，绝不覆写 [role="dialog"] / .toast-root 原生 z-index，避免设置弹窗遮盖内部 z-[6000] 模型下拉框或打乱右下角 Toast 堆叠顺序 */
  html.agy-dream-active-v2 :is(
    [data-mention-menu][role="listbox"],
    [data-browser-occluder="true"],
-   [data-testid="title-menu-bar"] .surface-opaque,
+   [data-testid="title-menu-bar"] :is(.surface-opaque, [role="menu"], [data-popover-popup], [data-radix-popper-content-wrapper], .agy-overlay),
+   [role="menu"]:not([role="dialog"] *):not(.toast-root):not(.toast-viewport *),
    .typeahead-popover.mentions-menu
  ) {
    z-index: 9999 !important;
@@ -2323,4 +2330,4 @@ html.agy-dream-plugin-frame-v2 ::-webkit-scrollbar-thumb {
   return { applied: true, rev: FRAME_REV };
 }
 
-module.exports = { THEME_REV: 27, FRAME_REV: 5, installTheme, installPluginFrameTheme };
+module.exports = { THEME_REV: 28, FRAME_REV: 5, installTheme, installPluginFrameTheme };

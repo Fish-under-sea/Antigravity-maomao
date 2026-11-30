@@ -132,14 +132,14 @@ function createFrameDomStub({ initialTheme = "light", computedVars = {} } = {}) 
   };
 }
 
-test("installTheme and installPluginFrameTheme remain CDP-serializable with THEME_REV=27 and FRAME_REV=5", () => {
+test("installTheme and installPluginFrameTheme remain CDP-serializable with THEME_REV=28 and FRAME_REV=5", () => {
   for (const fn of [installTheme, installPluginFrameTheme]) {
     const src = fn.toString();
     assert.doesNotMatch(src, /\brequire\s*\(/);
     const compiled = new vm.Script("(" + src + ")").runInNewContext({});
     assert.equal(typeof compiled, "function");
   }
-  assert.match(installTheme.toString(), /const THEME_REV = 27;/);
+  assert.match(installTheme.toString(), /const THEME_REV = 28;/);
   assert.match(installPluginFrameTheme.toString(), /const FRAME_REV = 5;/);
 });
 
@@ -336,7 +336,7 @@ test("installTheme REV 26 uses single-layer Swarm backdrop (blur(12px) in smooth
 
     const s1 = await installTheme(cfg);
     assert.equal(s1.applied, true);
-    assert.equal(global.window.__agyDreamSkinV2.rev, 27);
+    assert.equal(global.window.__agyDreamSkinV2.rev, 28);
 
     const baseCss = headEl.children.find((c) => c.id === "agy-dream-style-v2")?.textContent || "";
     // Global [role=menu] glass card rule MUST exclude radial pie menu so it never gets a square glass box!

@@ -6,7 +6,7 @@ const { discover, listTargets, Cdp } = require("../../../shared/host.cjs");
 const themeMod = require("../host/theme.cjs");
 const { installTheme, installPluginFrameTheme } = themeMod;
 
-const THEME_REV = typeof themeMod.THEME_REV === "number" ? themeMod.THEME_REV : 27;
+const THEME_REV = typeof themeMod.THEME_REV === "number" ? themeMod.THEME_REV : 28;
 const FRAME_REV = typeof themeMod.FRAME_REV === "number" ? themeMod.FRAME_REV : 5;
 const FRAME_RECHECK_INTERVAL_MS = 15000;
 const FRAME_BACKOFF_STEPS_MS = [5000, 15000, 30000];

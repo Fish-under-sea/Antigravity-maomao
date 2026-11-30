@@ -33,7 +33,7 @@ function fixture(){
     const payload=JSON.parse(expression.slice(expression.lastIndexOf(")({")+2,-1));
     applied.push(payload);
     if(blockApply){const gate=blockApply;blockApply=null;await gate;}
-    state={themed:true,owner:payload.owner,rev:27};
+    state={themed:true,owner:payload.owner,rev:28};
     return {applied:true};
    }
    if(expression.includes("touch?.()")){
@@ -488,7 +488,7 @@ test('DreamSkinSettings sanitizes videoSmoothMode and chatWidth, and HostControl
 
  let patched=null;
  let applyCount=0;
- let state={ready:'complete',themed:true,owner:'drag-owner',rev:27,stale:false,chatWidth:91};
+ let state={ready:'complete',themed:true,owner:'drag-owner',rev:28,stale:false,chatWidth:91};
  const client={
   closed:false,
   async evaluate(expression){
@@ -580,7 +580,7 @@ test('installTheme REV 10 eliminates black fades, slims scrollbars, optimizes 4K
   });
   const baseCss=headEl.children.find(c=>c.id==='agy-dream-style-v2')?.textContent||'';
   const tokenCss=headEl.children.find(c=>c.id==='agy-dream-tokens-v2')?.textContent||'';
-  assert.equal(global.window.__agyDreamSkinV2.rev,27);
+  assert.equal(global.window.__agyDreamSkinV2.rev,28);
   assert.match(baseCss,/\[data-testid="aux-pane-split"\]\s*>\s*div:last-child::before/);
   assert.doesNotMatch(baseCss,/\[data-testid="aux-pane-split"\]\s*>\s*div:last-child::after/);
   assert.match(baseCss,/data-agy-smooth-video="1"[\s\S]*backdrop-filter:\s*blur\(12px\)/);
@@ -648,7 +648,7 @@ test('HostController upgrades legacy rev 9 plugin owner while still leaving unre
    if(expression.startsWith('(async function installTheme')){
     const payload=JSON.parse(expression.slice(expression.lastIndexOf(')({')+2,-1));
     applied.push(payload);
-    state={themed:true,owner:payload.owner,rev:27};
+    state={themed:true,owner:payload.owner,rev:28};
     return {applied:true};
    }
    if(expression.includes('destroy()')){destroys++;state={themed:false};return null;}
@@ -673,7 +673,7 @@ test('HostController styles third-party plugin iframes (e.g. Swarm) with short-l
  const frameOps=[];
  let frameCloseCount=0;
  let mainApplyCount=0;
- let mainState={ready:'complete',themed:true,mediaHealthy:true,mediaSrc:'http://127.0.0.1:1/media?v=1',owner:'swarm-test',rev:27,stale:false};
+ let mainState={ready:'complete',themed:true,mediaHealthy:true,mediaSrc:'http://127.0.0.1:1/media?v=1',owner:'swarm-test',rev:28,stale:false};
  const mainClient={
   closed:false,
   async evaluate(expression){
@@ -873,7 +873,7 @@ test('HostController injects, hot-updates, and cleans up v0.4.0 feature modules 
   closed:false,
   async evaluate(expr){
    calls.push(expr);
-   if(expr.startsWith('({ready:'))return {ready:'complete',themed:true,owner:'feat-owner',rev:27,stale:false,mediaHealthy:true};
+   if(expr.startsWith('({ready:'))return {ready:'complete',themed:true,owner:'feat-owner',rev:28,stale:false,mediaHealthy:true};
    if(expr.startsWith('({telemetryBar:'))return {...liveMap};
    if(expr.includes('installTelemetryBar')){liveMap.telemetryBar={owner:'feat-owner',rev:3,stale:false};return {applied:true};}
    if(expr.includes('installEmbeddedPet')){liveMap.embeddedPet={owner:'feat-owner',rev:2,stale:false};return {applied:true};}
@@ -952,7 +952,7 @@ test('HostController passes hostDark/hostTokens/smoothVideo to Swarm iframe, ski
   async evaluate(expr){
    if(expr.startsWith('({ready:')){
     return {
-     ready:'complete',themed:true,owner:'stab-owner',rev:27,stale:false,mediaHealthy:true,
+     ready:'complete',themed:true,owner:'stab-owner',rev:28,stale:false,mediaHealthy:true,
      hostDark:true,hostTokens:{'--foreground':'#f3edfc','--border':'rgba(255,255,255,0.12)','--ignored':'bad'}
     };
    }
@@ -1358,4 +1358,17 @@ test('HostController.showHostUpdateToast degrades gracefully when disconnected, 
  // stop() cleans up the mounted update toast
  await hc.stop();
  assert.ok(ops.some(e=>e.includes('__agyMaomaoUpdateToast?.destroy?.()')));
+});
+
+test('THEME_REV 28 lifts title-menu-bar ancestors, avoids outer header backdrop-filter trap, and elevates non-dialog menus above liquid glass',()=>{
+ const {installTheme,THEME_REV}=require('../src/host/theme.cjs');
+ assert.equal(THEME_REV,28);
+ const src=installTheme.toString();
+ // 外层包裹 title-menu-bar 的顶栏容器不重复施加 backdrop-filter
+ assert.match(src,/:is\(header,\s*\[role=tablist\],\s*\.titlebar\):not\(\[data-testid="title-menu-bar"\]\):not\(:has\(\[data-testid="title-menu-bar"\]\)\)/);
+ // 顶栏外层祖先（不含 html/body/#root）均抬高至 z-index: 60
+ assert.match(src,/header:has\(\[data-testid="title-menu-bar"\]\)/);
+ assert.match(src,/:not\(html\):not\(body\):not\(#root\):not\(#app\):not\(\[data-agy-dream-root\]\)/);
+ // 顶栏下拉菜单与非对话框独立 role=menu 置顶至 9999，同时绝不覆盖 role=dialog 或 toast-root
+ assert.match(src,/\[role="menu"\]:not\(\[role="dialog"\] \*\):not\(\.toast-root\):not\(\.toast-viewport \*\)/);
 });
