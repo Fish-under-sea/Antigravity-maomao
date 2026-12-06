@@ -81,12 +81,12 @@ function filterAllowed(partial, allowSet) {
   return Object.fromEntries(Object.entries(partial).filter(([key]) => allowSet.has(key)));
 }
 
-function defaultSettingsPath() {
-  return process.env.DREAM_SKIN_SETTINGS_FILE || path.join(os.homedir(), ".antigravity-dream-skin/settings.json");
+function defaultSettingsPath(sharedPaths) {
+  return sharedPaths.getSettingsFilePath();
 }
 
-function defaultWidgetSettingsPath() {
-  return process.env.CAT_WIDGET_SETTINGS_FILE || path.join(os.homedir(), ".antigravity-cat-widget/settings.json");
+function defaultWidgetSettingsPath(sharedPaths) {
+  return sharedPaths.getWidgetSettingsFilePath();
 }
 
 function readWebAsset(filename) {
@@ -229,6 +229,7 @@ export async function createStarSuiteService(options = {}) {
     telemetryDb,
     quotaBridge,
     pluginUpdater: loadedPluginUpdater,
+    sharedPaths,
     WidgetSettingsManager,
     DEFAULT_WIDGET_SETTINGS,
     ALLOWED_SOUND_SETS,
@@ -236,8 +237,9 @@ export async function createStarSuiteService(options = {}) {
 
   const pluginUpdater = options.pluginUpdater || loadedPluginUpdater;
   const currentPluginVersion = options.pluginVersion || pluginVersion || "0.4.0";
+  const pathOpts = options.appDataDir ? { appDataDir: options.appDataDir } : {};
   const i18nOverrideFile =
-    options.i18nOverrideFile || path.join(os.homedir(), ".antigravity-dream-skin", "i18n-override.json");
+    options.i18nOverrideFile || sharedPaths.getI18nOverrideFilePath(pathOpts);
 
   const extractDictMap = (raw) => {
     if (!raw || typeof raw !== "object") return {};
@@ -272,9 +274,9 @@ export async function createStarSuiteService(options = {}) {
     error: "",
   };
 
-  const settings = new DreamSkinSettings(options.settingsFile || defaultSettingsPath());
+  const settings = new DreamSkinSettings(options.settingsFile || defaultSettingsPath(sharedPaths));
   const widgetSettings = WidgetSettingsManager
-    ? new WidgetSettingsManager(options.widgetSettingsFile || defaultWidgetSettingsPath())
+    ? new WidgetSettingsManager(options.widgetSettingsFile || defaultWidgetSettingsPath(sharedPaths))
     : null;
   const mediaServer = new LocalMediaServer({ assetDirs: options.assetDirs || catPetAssetDirs });
   await mediaServer.start();
@@ -311,7 +313,7 @@ export async function createStarSuiteService(options = {}) {
       discover: options.discover,
       listTargets: options.listTargets,
       createClient: options.createClient,
-      hostStateFile: options.hostStateFile,
+      hostStateFile: options.hostStateFile || sharedPaths.getHostStateFilePath(pathOpts),
       getI18nOverrideDict: () => currentI18nOverrideDict,
       sidecar: {
         getBaseUrl: () => mediaServer.baseUrl,
@@ -1295,6 +1297,12 @@ export async function startStandaloneHttpServer(service, { port = 0, host = "127
 }
 
 async function runSidecarRuntime() {
+  const { sharedPaths } = loadDreamSkinModules(__dirname);
+  try {
+    sharedPaths.migrateLegacyStorage({ deleteLegacy: true });
+  } catch (err) {
+    console.warn("[star-suite] legacy storage migration skipped:", err?.message || err);
+  }
   const service = await createStarSuiteService();
   await service.start();
   const routes = buildRouteHandlers(service);
@@ -1370,8 +1378,8 @@ async function runSidecarRuntime() {
   };
 
   if (process.env.ANTIGRAVITY_SIDECAR_WEB_PORT) {
-    const lockDir = path.join(os.homedir(), ".antigravity-dream-skin");
-    lockFile = path.join(lockDir, "star-suite-sidecar.pid.json");
+    lockFile = sharedPaths.getSidecarLockFilePath();
+    const lockDir = path.dirname(lockFile);
     try {
       fs.mkdirSync(lockDir, { recursive: true });
       fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, ppid: process.ppid, startedAt: Date.now() }), "utf8");

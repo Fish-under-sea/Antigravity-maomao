@@ -1,8 +1,8 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { discover, listTargets, Cdp } = require("../../../shared/host.cjs");
+const { getHostStateFilePath } = require("../../../shared/paths.cjs");
 const themeMod = require("../host/theme.cjs");
 const { installTheme, installPluginFrameTheme } = themeMod;
 
@@ -131,7 +131,7 @@ function isValidPluginIframeTarget(t) {
 }
 
 function defaultHostStateFile() {
-  return path.join(os.homedir(), ".antigravity-dream-skin", "host-state.json");
+  return getHostStateFilePath();
 }
 
 function readHostStateSafe(filePath) {

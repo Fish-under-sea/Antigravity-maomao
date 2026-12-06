@@ -264,3 +264,94 @@ test("moat: i18n red-line guard blocks mixed-case model names and effort labels 
     assert.equal(isProtectedModelOrEffortText(sample), true, `Red-line MUST protect: ${sample}`);
   }
 });
+
+// =========================================================================
+// 6. Unified Storage Path Resolution, Atomic Migration & Clean Legacy Deletion
+// =========================================================================
+test("moat: shared/paths unifies storage under plugin_data/maomao-wallpaper, migrates all legacy configs atomically, and deletes legacy dirs cleanly", async () => {
+  const sharedPaths = require("../../shared/paths.cjs");
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "maomao-paths-home-"));
+  try {
+    const fakeAgyDir = path.join(fakeHome, ".gemini", "antigravity");
+    const unifiedDir = sharedPaths.resolveUnifiedDataDir({ homeDir: fakeHome });
+    assert.equal(unifiedDir, path.join(fakeAgyDir, "plugin_data", "maomao-wallpaper"));
+    assert.equal(
+      sharedPaths.getSettingsFilePath({ homeDir: fakeHome, ignoreEnv: true }),
+      path.join(unifiedDir, "settings.json")
+    );
+    assert.equal(
+      sharedPaths.getQuotaCacheFilePath({ homeDir: fakeHome }),
+      path.join(unifiedDir, "quota-cache.json")
+    );
+
+    // Seed all 3 scattered legacy directories
+    const legacyDream = path.join(fakeHome, ".antigravity-dream-skin");
+    const legacyWidget = path.join(fakeHome, ".antigravity-cat-widget");
+    const legacyOldPlugin = path.join(fakeAgyDir, "plugin_data", "antigravity-star-suite");
+
+    fs.mkdirSync(path.join(legacyDream, "runtime", "Cache"), { recursive: true });
+    fs.writeFileSync(path.join(legacyDream, "settings.json"), JSON.stringify({ enabled: true, mediaType: "video", customMediaPath: "D:\\clip.mp4" }), "utf8");
+    fs.writeFileSync(path.join(legacyDream, "host-state.json"), JSON.stringify({ agyVersion: "2.38.0" }), "utf8");
+    fs.writeFileSync(path.join(legacyDream, "i18n-override.json"), JSON.stringify({ "Custom Btn": "自定义按钮" }), "utf8");
+    fs.writeFileSync(path.join(legacyDream, "star-suite-sidecar.pid.json"), JSON.stringify({ pid: 99999 }), "utf8");
+    fs.writeFileSync(path.join(legacyDream, "runtime", "Cache", "junk.bin"), Buffer.alloc(1024, 0x7f));
+
+    fs.mkdirSync(path.join(legacyOldPlugin, "subagent-archives", "batch-001"), { recursive: true });
+    fs.writeFileSync(path.join(legacyOldPlugin, "quota-cache.json"), JSON.stringify({ groups: [{ id: "gemini-pro" }] }), "utf8");
+    fs.writeFileSync(path.join(legacyOldPlugin, "subagent-archives", "batch-001", "manifest.json"), JSON.stringify({ batchId: "batch-001" }), "utf8");
+
+    fs.mkdirSync(legacyWidget, { recursive: true });
+    fs.writeFileSync(path.join(legacyWidget, "settings.json"), JSON.stringify({ scale: 180 }), "utf8");
+    fs.writeFileSync(path.join(legacyWidget, "usage-v2.json"), JSON.stringify({ days: [] }), "utf8");
+
+    // Run atomic migration + legacy deletion
+    const res1 = sharedPaths.migrateLegacyStorage({ homeDir: fakeHome, deleteLegacy: true });
+    assert.equal(res1.ok, true);
+    assert.equal(res1.alreadyClean, false);
+    assert.equal(res1.errors.length, 0);
+    assert.equal(res1.deletedDirs.length, 3);
+
+    // Verify all user files migrated intact
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "settings.json"), "utf8")).customMediaPath, "D:\\clip.mp4");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "host-state.json"), "utf8")).agyVersion, "2.38.0");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "i18n-override.json"), "utf8"))["Custom Btn"], "自定义按钮");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "quota-cache.json"), "utf8")).groups[0].id, "gemini-pro");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "subagent-archives", "batch-001", "manifest.json"), "utf8")).batchId, "batch-001");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "widget-settings.json"), "utf8")).scale, 180);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(unifiedDir, "widget-usage-v2.json"), "utf8")), { days: [] });
+
+    // Ephemeral PID lock and abandoned Electron runtime/ cache must NOT pollute unified dir
+    assert.equal(fs.existsSync(path.join(unifiedDir, "runtime")), false);
+    assert.equal(fs.existsSync(path.join(unifiedDir, "star-suite-sidecar.pid.json")), false);
+
+    // All 3 legacy directories must be completely removed
+    assert.equal(fs.existsSync(legacyDream), false);
+    assert.equal(fs.existsSync(legacyWidget), false);
+    assert.equal(fs.existsSync(legacyOldPlugin), false);
+
+    // Idempotent second run
+    const res2 = sharedPaths.migrateLegacyStorage({ homeDir: fakeHome, deleteLegacy: true });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.alreadyClean, true);
+
+    // Never clobber existing newer unified settings.json if a stale legacy dir reappears
+    fs.mkdirSync(legacyDream, { recursive: true });
+    fs.writeFileSync(path.join(legacyDream, "settings.json"), JSON.stringify({ enabled: false, customMediaPath: "STALE" }), "utf8");
+    const res3 = sharedPaths.migrateLegacyStorage({ homeDir: fakeHome, deleteLegacy: true });
+    assert.equal(res3.ok, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "settings.json"), "utf8")).customMediaPath, "D:\\clip.mp4");
+    assert.equal(fs.existsSync(legacyDream), false);
+
+    // Plugin updater refuses to overwrite unified user config dir
+    await assert.rejects(
+      updater.downloadAndInstallUpdate({
+        downloadUrl: "https://github.com/Fish-under-sea/Antigravity-maomao/releases/download/v0.4.5/pkg.zip",
+        targetDir: sharedPaths.resolveUnifiedDataDir(),
+        fetchImpl: async () => { throw new Error("should not fetch"); },
+      }),
+      /禁止覆盖用户配置目录/
+    );
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});

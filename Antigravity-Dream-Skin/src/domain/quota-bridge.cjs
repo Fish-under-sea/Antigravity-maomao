@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { discover, listTargets, Cdp } = require('../../../shared/host.cjs');
+const { getQuotaCacheFilePath, getSubagentArchivesDir } = require('../../../shared/paths.cjs');
 const {
   isValidConversationId,
   resolveAppDataDir,
@@ -245,8 +246,7 @@ async function queryHostQuotaGroupsInBrowser(readCacheFn) {
 
 function defaultQuotaCacheFile(opts = {}) {
   if (opts.cacheFile) return opts.cacheFile;
-  const dir = resolveAppDataDir(opts.appDataDir);
-  return path.join(dir, 'plugin_data', 'antigravity-star-suite', 'quota-cache.json');
+  return getQuotaCacheFilePath({ appDataDir: resolveAppDataDir(opts.appDataDir) });
 }
 
 function readJsonSafe(filePath) {
@@ -435,7 +435,7 @@ function checkLanguageServerRunning(opts = {}) {
 
 function defaultArchiveRoot(appDataDir, opts = {}) {
   if (opts.archiveRoot) return path.resolve(opts.archiveRoot);
-  return path.join(resolveAppDataDir(appDataDir), 'plugin_data', 'antigravity-star-suite', 'subagent-archives');
+  return getSubagentArchivesDir({ appDataDir: resolveAppDataDir(appDataDir) });
 }
 
 function moveFileSafe(src, dst) {

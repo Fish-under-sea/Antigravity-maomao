@@ -11,6 +11,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const { resolveUnifiedDataDir, getLegacyDataDirs, getI18nOverrideFilePath } = require('../../../shared/paths.cjs');
 
 const DEFAULT_REPO = 'Fish-under-sea/Antigravity-maomao';
 const DEFAULT_REMOTE_I18N_URL = `https://raw.githubusercontent.com/${DEFAULT_REPO}/main/Antigravity-Dream-Skin/assets/i18n-override.json`;
@@ -623,9 +624,11 @@ async function downloadAndInstallUpdate({
   if (path.parse(resolvedTarget).root === resolvedTarget) {
     throw new Error('禁止将文件系统根目录作为插件安装目标');
   }
-  const userSettingsDir = path.resolve(path.join(os.homedir(), '.antigravity-dream-skin'));
-  if (canonicalForCompare(resolvedTarget) === canonicalForCompare(userSettingsDir)) {
-    throw new Error('禁止覆盖用户配置目录 ~/.antigravity-dream-skin');
+  const protectedDirs = [resolveUnifiedDataDir(), getLegacyDataDirs().dreamSkinDir];
+  for (const userDir of protectedDirs) {
+    if (canonicalForCompare(resolvedTarget) === canonicalForCompare(userDir)) {
+      throw new Error(`禁止覆盖用户配置目录 ${userDir}`);
+    }
   }
 
   const baseTemp = tempRoot ? path.resolve(tempRoot) : os.tmpdir();
@@ -753,7 +756,7 @@ async function downloadAndInstallUpdate({
  * ========================================================================== */
 
 function defaultI18nOverridePath() {
-  return path.join(os.homedir(), '.antigravity-dream-skin', 'i18n-override.json');
+  return getI18nOverrideFilePath();
 }
 
 function sanitizeOverrideDict(raw) {

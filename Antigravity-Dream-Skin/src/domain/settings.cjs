@@ -1,6 +1,6 @@
-const os = require("node:os");
 const path = require("node:path");
 const { readJson, writeJson, finite, bool } = require("../../../shared/storage.cjs");
+const { getSettingsFilePath } = require("../../../shared/paths.cjs");
 
 const GLASS_REGION_KEYS = ["sidebar", "content", "overlay", "control", "header", "bar"];
 
@@ -354,7 +354,7 @@ function redactSettings(data) {
 }
 
 class DreamSkinSettings {
-  constructor(file = path.join(os.homedir(), ".antigravity-dream-skin/settings.json")) {
+  constructor(file = getSettingsFilePath()) {
     this.filePath = file;
     this.data = this.sanitize(readJson(file, DEFAULT_SETTINGS));
   }

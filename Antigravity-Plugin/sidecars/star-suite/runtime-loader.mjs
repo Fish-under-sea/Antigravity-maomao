@@ -89,6 +89,7 @@ export function loadDreamSkinModules(baseDir = __dirname) {
   const telemetryDb = tryRequire(path.join(skinRoot, "src/domain/telemetry-db.cjs"));
   const quotaBridge = tryRequire(path.join(skinRoot, "src/domain/quota-bridge.cjs"));
   const pluginUpdater = tryRequire(path.join(skinRoot, "src/domain/plugin-updater.cjs"));
+  const sharedPaths = require(path.join(root, "shared/paths.cjs"));
 
   let WidgetSettingsManager = null;
   let DEFAULT_WIDGET_SETTINGS = null;
@@ -120,6 +121,7 @@ export function loadDreamSkinModules(baseDir = __dirname) {
     telemetryDb,
     quotaBridge,
     pluginUpdater,
+    sharedPaths,
     WidgetSettingsManager,
     DEFAULT_WIDGET_SETTINGS,
     ALLOWED_SOUND_SETS,

@@ -6,6 +6,7 @@ const { DreamSkinSettings, DEFAULT_SETTINGS } = require("../domain/settings.cjs"
 const { DreamSkinThemeLoader } = require("../domain/theme-loader.cjs");
 const { HostController } = require("../domain/host-controller.cjs");
 const { LocalMediaServer, detectMediaKind } = require("../domain/media-server.cjs");
+const { resolveUnifiedDataDir } = require("../../../shared/paths.cjs");
 
 const SAVEABLE_KEYS = [
   "outputMode",
@@ -32,7 +33,7 @@ const SAVEABLE_KEYS = [
 
 const dataDir =
   process.argv.find((a) => a.startsWith("--data-dir="))?.slice(11) ||
-  path.join(os.homedir(), ".antigravity-dream-skin");
+  resolveUnifiedDataDir();
 app.setPath("userData", path.join(dataDir, "runtime"));
 app.setName("Gemini · Dream Skin");
 

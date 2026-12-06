@@ -3,7 +3,9 @@ const path=require("node:path"),os=require("node:os");
 const {SettingsManager,DEFAULT_SETTINGS}=require("../domain/settings.cjs"),{readJson}=require("../../../shared/storage.cjs"),{UsageLedger}=require("../domain/ledger.cjs"),{WidgetStateMachine}=require("../domain/state-machine.cjs"),{TranscriptAdapter}=require("../adapters/transcript-adapter.cjs"),{AudioManager}=require("../domain/audio-manager.cjs");
 const {HostQuotaAdapter}=require("../adapters/host-quota.cjs");
 const {ForegroundMonitor,hostPlacement,characterPlacement,snapToEdges}=require("../domain/host-visibility.cjs");
-const dataDir=process.argv.find(a=>a.startsWith("--data-dir="))?.slice(11)||path.join(os.homedir(),".antigravity-cat-widget");
+const {resolveUnifiedDataDir}=require("../../../shared/paths.cjs");
+const customDataDir=process.argv.find(a=>a.startsWith("--data-dir="))?.slice(11)||"";
+const dataDir=customDataDir||resolveUnifiedDataDir();
 app.setPath("userData",path.join(dataDir,"runtime"));app.setName("喵言喵语桌宠");
 // Transparent Chromium surfaces can stop presenting after GPU/desktop transitions.
 app.disableHardwareAcceleration();
@@ -16,7 +18,7 @@ else{
  const foreground=new ForegroundMonitor(),quotaAdapter=new HostQuotaAdapter();
  const dialogue=require("../../assets/dialogue/zh-CN.json");
  const running=new Set();
- const settings=new SettingsManager(path.join(dataDir,"settings.json")),ledger=new UsageLedger({storagePath:path.join(dataDir,"usage-v2.json")}),sm=new WidgetStateMachine("offline"),adapter=new TranscriptAdapter(),audio=new AudioManager();
+ const settings=new SettingsManager(path.join(dataDir,customDataDir?"settings.json":"widget-settings.json")),ledger=new UsageLedger({storagePath:path.join(dataDir,customDataDir?"usage-v2.json":"widget-usage-v2.json")}),sm=new WidgetStateMachine("offline"),adapter=new TranscriptAdapter(),audio=new AudioManager();
  const snapshot=()=>{ledger.quotaRemainingPercent=settings.get("manualQuota")===true?settings.get("manualPercent"):null;return{artShift,dockSide,quotaWindows:quotaAdapter.snapshot,facing,state:sm.currentState,persistentState:sm.persistentState,dialogue:dialogue.lines,settings:settings.getAll(),displayScale:displayScale||settings.get("scale"),visibility:{supported:process.platform==="win32",foreground:foreground.state.kind,nativeAttached:foreground.state.attached===true,withinHost:!!hostArea},ledger:ledger.getSnapshot(),source,presets:audio.getPresetList()};};
  const send=(channel,data)=>{for(const w of [win,panel])if(w&&!w.isDestroyed())w.webContents.send(channel,data);};
  const publish=()=>send("widget:snapshot",snapshot());

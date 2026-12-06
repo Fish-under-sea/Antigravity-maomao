@@ -5,5 +5,5 @@ if(!fs.existsSync(exe)){try{exe=require(require.resolve("electron",{paths:[root]
 if(!fs.existsSync(exe))throw new Error("请使用包含 runtime 的便携包，或按 README 准备 Electron 45.1.0。");
 const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
 const flags=process.argv.slice(3).filter(f=>["--enable","--disable","--quit","--background"].includes(f));
-const logDir=path.join(require("node:os").homedir(),kind.includes("Cat")?".antigravity-cat-widget":".antigravity-dream-skin");fs.mkdirSync(logDir,{recursive:true});const log=fs.openSync(path.join(logDir,"startup.log"),"a");
+const {getStartupLogFilePath}=require("../shared/paths.cjs");const logFile=getStartupLogFilePath();fs.mkdirSync(path.dirname(logFile),{recursive:true});const log=fs.openSync(logFile,"a");
 const child=spawn(exe,[path.join(root,kind,"src/main/index.cjs"),...flags],{cwd:root,env,detached:true,stdio:["ignore",log,log],windowsHide:false});fs.closeSync(log);child.unref();

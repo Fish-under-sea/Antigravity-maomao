@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
+const sharedPaths = require(path.join(REPO_ROOT, "shared", "paths.cjs"));
 
 const PLUGIN_FILES = [
   "plugin.json",
@@ -87,6 +90,8 @@ export function installStarSuitePlugin(options = {}) {
   const configFile = path.resolve(options.configFile || defaultConfigFilePath());
   const enableInConfig = options.enableInConfig !== false;
   const dryRun = Boolean(options.dryRun);
+  const migrateLegacy = Boolean(options.migrateLegacy);
+  const migrationOpts = options.migrationOpts || {};
 
   const pluginSrcDir = path.join(repoRoot, "Antigravity-Plugin");
   const skinSrcDir = path.join(repoRoot, "Antigravity-Dream-Skin");
@@ -194,6 +199,11 @@ export function installStarSuitePlugin(options = {}) {
     }
   }
 
+  let migration = null;
+  if (!dryRun && migrateLegacy) {
+    migration = sharedPaths.migrateLegacyStorage({ deleteLegacy: true, ...migrationOpts });
+  }
+
   return {
     repoRoot,
     targetDir,
@@ -201,6 +211,7 @@ export function installStarSuitePlugin(options = {}) {
     stagedRuntimeRoot,
     enableInConfig,
     dryRun,
+    migration,
     copiedCount: plannedCopies.length,
     files: plannedCopies.map((p) => p.dst),
   };
@@ -215,6 +226,10 @@ function parseCliArgs(argv) {
       opts.dryRun = true;
     } else if (arg === "--no-enable") {
       opts.enableInConfig = false;
+    } else if (arg === "--no-migrate") {
+      opts.migrateLegacy = false;
+    } else if (arg === "--migrate") {
+      opts.migrateLegacy = true;
     } else if (arg.startsWith("--target=")) {
       opts.targetDir = arg.slice("--target=".length);
     } else if (arg.startsWith("--config=")) {
@@ -240,6 +255,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     );
     process.exit(0);
   }
+  if (opts.migrateLegacy === undefined && !opts.targetDir) {
+    opts.migrateLegacy = true;
+  }
   const result = installStarSuitePlugin(opts);
   console.log(
     JSON.stringify(
@@ -249,6 +267,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         configFile: result.configFile,
         enabledInConfig: result.enableInConfig,
         copiedCount: result.copiedCount,
+        migration: result.migration,
       },
       null,
       2
