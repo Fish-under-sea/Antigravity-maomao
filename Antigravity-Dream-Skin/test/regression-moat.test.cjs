@@ -16,6 +16,7 @@ const updater = require("../src/domain/plugin-updater.cjs");
 const { isProtectedModelOrEffortText } = require("../src/host/modules/i18n-dict.cjs");
 const { installComposerBeam } = require("../src/host/modules/composer-beam.cjs");
 const { installWorkbenchEnhancer } = require("../src/host/modules/workbench-enhancer.cjs");
+const { installTheme, THEME_REV } = require("../src/host/theme.cjs");
 const vm = require("node:vm");
 
 function encodeVarint(value) {
@@ -136,7 +137,7 @@ test("moat: HostController serializes rapid concurrent update() + tick() bursts 
         const payload = JSON.parse(expr.slice(expr.lastIndexOf(")({") + 2, -1));
         await new Promise((r) => setTimeout(r, 8));
         appliedOpacities.push(payload.opacity);
-        state = { ready: "complete", themed: true, owner: payload.owner, rev: 28, stale: false, mediaHealthy: true };
+        state = { ready: "complete", themed: true, owner: payload.owner, rev: 29, stale: false, mediaHealthy: true };
         inFlightApply--;
         return { applied: true };
       }
@@ -608,4 +609,123 @@ test("moat: HostController hostBuild fingerprint ignores ephemeral localhost por
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("moat: installTheme keeps video opacity < 1 (max 0.999) and raw scrim alpha to prevent Windows DirectComposition MPO flicker", async () => {
+  assert.equal(THEME_REV, 29);
+  function makeEl(tag) {
+    const attrs = new Map();
+    const styleProps = new Map();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      id: "",
+      className: "",
+      textContent: "",
+      isConnected: true,
+      parentElement: null,
+      children: [],
+      style: {
+        opacity: "",
+        backgroundColor: "",
+        setProperty(k, v) { styleProps.set(k, String(v)); },
+        getPropertyValue(k) { return styleProps.get(k) || ""; },
+        getPropertyPriority() { return ""; },
+        removeProperty(k) { styleProps.delete(k); },
+      },
+      classList: {
+        _set: new Set(),
+        add(...xs) { xs.forEach((x) => this._set.add(x)); },
+        remove(...xs) { xs.forEach((x) => this._set.delete(x)); },
+        contains(x) { return this._set.has(x); },
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === "id") el.id = String(v); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      append(...cs) { cs.forEach((c) => { c.parentElement = el; el.children.push(c); }); },
+      prepend(...cs) { cs.forEach((c) => { c.parentElement = el; el.children.unshift(c); }); },
+      remove() {
+        el.isConnected = false;
+        if (el.parentElement) {
+          const i = el.parentElement.children.indexOf(el);
+          if (i >= 0) el.parentElement.children.splice(i, 1);
+          el.parentElement = null;
+        }
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      matches: () => false,
+      closest: () => null,
+      contains: () => false,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
+      play: () => Promise.resolve(),
+      pause() {},
+      load() {},
+    };
+    return el;
+  }
+  const head = makeEl("head");
+  const body = makeEl("body");
+  body.classList.add("dark");
+  const html = makeEl("html");
+  const root = makeEl("div");
+  root.id = "root";
+  body.append(root);
+  const doc = {
+    documentElement: html,
+    head,
+    body,
+    hidden: false,
+    createElement: makeEl,
+    querySelector: (sel) => (sel === "#root" ? root : null),
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const win = {
+    innerWidth: 1280,
+    innerHeight: 720,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const sandbox = {
+    window: win,
+    document: doc,
+    innerWidth: 1280,
+    innerHeight: 720,
+    getComputedStyle: () => ({ backgroundColor: "rgb(14, 15, 22)", backgroundImage: "none" }),
+    MutationObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    Date,
+  };
+  const run = (cfg) => vm.runInNewContext(`(${installTheme.toString()})(${JSON.stringify(cfg)})`, sandbox);
+
+  // 1. Video with opacity=0.55, scrim=0.60 must apply exact opacity=0.55 and raw scrim=0.6 (never opacity=1 + 0.78 folded scrim)
+  await run({ owner: "mpo-moat", mediaKind: "video", mediaUrl: "http://127.0.0.1:1/a.mp4", opacity: 0.55, scrim: 0.6, fit: "adaptive" });
+  const layer = body.children.find((c) => c.id === "agy-dream-wallpaper-v2");
+  const vid = layer.children.find((c) => c.id === "agy-dream-media-v2");
+  const scrim = layer.children.find((c) => c.id === "agy-dream-scrim-v2");
+  assert.equal(vid.style.opacity, "0.55", "video must use configured opacity directly");
+  assert.equal(scrim.style.backgroundColor, "rgba(10,11,16,0.6)", "scrim must use raw scrim alpha without Porter-Duff folding");
+
+  // 2. Video even at opacity=1 (100%) must clamp to 0.999 (< 1) to stay off erratic DWM MPO YUV overlay promotion
+  await run({ owner: "mpo-moat", mediaKind: "video", mediaUrl: "http://127.0.0.1:1/a.mp4", opacity: 1, scrim: 0.2, fit: "cover" });
+  assert.equal(vid.style.opacity, "0.999", "video at 100% opacity must clamp to 0.999 to prevent DWM MPO promotion/demotion flicker");
+  assert.equal(scrim.style.backgroundColor, "rgba(10,11,16,0.2)");
+
+  // 3. Static image at opacity=1 retains exact opacity=1
+  await run({ owner: "mpo-moat", mediaKind: "image", image: "data:image/png;base64,AA==", opacity: 1, scrim: 0.15, fit: "cover" });
+  const img = layer.children.find((c) => c.id === "agy-dream-media-v2");
+  assert.equal(img.style.opacity, "1");
+  assert.equal(scrim.style.backgroundColor, "rgba(10,11,16,0.15)");
+
+  sandbox.window.__agyDreamSkinV2.destroy();
 });

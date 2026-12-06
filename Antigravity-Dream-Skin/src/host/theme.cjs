@@ -1,7 +1,7 @@
 // Serialized into the host by its existing local CDP endpoint. No app files are modified.
 async function installTheme(config) {
   const key = "__agyDreamSkinV2";
-  const THEME_REV = 28;
+  const THEME_REV = 29;
   if (window[key]) {
     if (window[key].owner && window[key].owner !== config.owner) {
       const dead = typeof window[key].lastSeen === "number" && Date.now() - window[key].lastSeen > 15000;
@@ -838,22 +838,14 @@ async function installTheme(config) {
     const nextKind = config.mediaKind === "video" ? "video" : "image";
     if (nextSrc) ensureMedia(nextKind, nextSrc, config);
 
-    // 关键 GPU 优化：4K60 <video> 保持 opacity=1 允许 DirectComposition 硬件覆盖层零拷贝合成，
-    // 透明度压暗等效叠加至 scrimEl，彻底消除 4K 视频逐帧软件 alpha 合成！
+    // 避免 Windows Chromium DirectComposition (DCLayerOverlay) 在硬件 YUV 叠层与 Skia 合成器之间反复升降级，
+    // 导致视频色域/伽马与遮罩亮度时不时跳变：视频节点保持 opacity < 1（最高 0.999）锁死在单一 Skia 合成通路。
     const op = Math.max(0, Math.min(1, Number(config.opacity ?? 0.55)));
     const veilPct = Number(config.glass?.veil || 0);
     const rawScrim = veilPct > 0 ? Math.min(0.95, veilPct / 100) : Math.max(0, Math.min(0.6, config.scrim ?? 0.12));
+    scrimEl.style.backgroundColor = (dark ? "rgba(10,11,16," : "rgba(244,245,250,") + rawScrim + ")";
     if (mediaEl) {
-      if (nextKind === "video") {
-        mediaEl.style.opacity = "1";
-        const combinedAlpha = Number(Math.max(0, Math.min(0.98, 1 - op * (1 - rawScrim))).toFixed(3));
-        scrimEl.style.backgroundColor = (dark ? "rgba(10,11,16," : "rgba(244,245,250,") + combinedAlpha + ")";
-      } else {
-        mediaEl.style.opacity = String(op);
-        scrimEl.style.backgroundColor = (dark ? "rgba(10,11,16," : "rgba(244,245,250,") + rawScrim + ")";
-      }
-    } else {
-      scrimEl.style.backgroundColor = (dark ? "rgba(10,11,16," : "rgba(244,245,250,") + rawScrim + ")";
+      mediaEl.style.opacity = String(nextKind === "video" ? Math.min(0.999, op) : op);
     }
 
     const nextTokenCss = buildTokenCss(config, dark);
@@ -1189,4 +1181,4 @@ html.agy-dream-plugin-frame-v2 ::-webkit-scrollbar-thumb { background: rgba(255,
   return { applied: true, rev: FRAME_REV };
 }
 
-module.exports = { THEME_REV: 28, FRAME_REV: 5, installTheme, installPluginFrameTheme };
+module.exports = { THEME_REV: 29, FRAME_REV: 5, installTheme, installPluginFrameTheme };
