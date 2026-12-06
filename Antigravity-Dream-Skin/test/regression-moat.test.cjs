@@ -14,6 +14,9 @@ const telemetryDb = require("../src/domain/telemetry-db.cjs");
 const quotaBridge = require("../src/domain/quota-bridge.cjs");
 const updater = require("../src/domain/plugin-updater.cjs");
 const { isProtectedModelOrEffortText } = require("../src/host/modules/i18n-dict.cjs");
+const { installComposerBeam } = require("../src/host/modules/composer-beam.cjs");
+const { installWorkbenchEnhancer } = require("../src/host/modules/workbench-enhancer.cjs");
+const vm = require("node:vm");
 
 function encodeVarint(value) {
   let v = BigInt.asUintN(64, BigInt(value));
@@ -353,5 +356,256 @@ test("moat: shared/paths unifies storage under plugin_data/maomao-wallpaper, mig
     );
   } finally {
     fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+// =========================================================================
+// 7. Renderer Perf & Memory Leak Moats (Stylesheet Thrash, Detached Fiber Leak, Port Churn)
+// =========================================================================
+test("moat: composer-beam writes stylesheet exactly once across repeated rescan/update calls (0 style thrash)", () => {
+  let styleWrites = 0;
+  function makeEl(tag) {
+    let _text = "";
+    const attrs = new Map();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      id: "",
+      className: "",
+      isConnected: true,
+      parentElement: null,
+      children: [],
+      style: { setProperty() {}, removeProperty() {} },
+      classList: { contains: () => false, add() {}, remove() {} },
+      get textContent() { return _text; },
+      set textContent(v) {
+        if (el.tagName === "STYLE") styleWrites += 1;
+        _text = String(v ?? "");
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === "id") el.id = String(v); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      appendChild(c) { c.parentElement = el; el.children.push(c); return c; },
+      remove() {
+        el.isConnected = false;
+        if (el.parentElement) {
+          const i = el.parentElement.children.indexOf(el);
+          if (i >= 0) el.parentElement.children.splice(i, 1);
+          el.parentElement = null;
+        }
+      },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 80 }),
+    };
+    return el;
+  }
+  const head = makeEl("head");
+  const body = makeEl("body");
+  const html = makeEl("html");
+  const doc = {
+    documentElement: html,
+    head,
+    body,
+    hidden: false,
+    createElement: makeEl,
+    getElementById: (id) => head.children.find((c) => c.id === id) || body.children.find((c) => c.id === id) || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const win = {
+    document: doc,
+    devicePixelRatio: 1,
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ position: "relative", borderTopLeftRadius: "12px" }),
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+  };
+  const sandbox = { window: win, document: doc, performance, setTimeout: win.setTimeout, clearTimeout: win.clearTimeout, setInterval: win.setInterval, clearInterval: win.clearInterval, requestAnimationFrame: win.requestAnimationFrame, cancelAnimationFrame: win.cancelAnimationFrame };
+  vm.runInNewContext(`(${installComposerBeam.toString()})({ owner: "moat-beam", enabled: true, palette: "star-neko" })`, sandbox);
+  assert.equal(styleWrites, 1, "initial mount must write style textContent once");
+
+  const handle = sandbox.window.__agyMaomaoComposerBeam;
+  assert.ok(handle);
+  for (let i = 0; i < 10; i++) {
+    handle.update({ owner: "moat-beam", enabled: true, palette: i % 2 ? "aurora" : "star-neko" });
+  }
+  assert.equal(styleWrites, 1, "repeated updates/rescans must NOT rewrite identical BEAM_CSS stylesheet");
+  handle.destroy();
+});
+
+test("moat: workbench-enhancer prunes detached code blocks on subsequent scan (prevents React Fiber memory leak)", () => {
+  function makeEl(tag, text = "") {
+    const attrs = new Map();
+    const el = {
+      nodeType: 1,
+      tagName: String(tag).toUpperCase(),
+      id: "",
+      className: "",
+      isConnected: true,
+      parentElement: null,
+      parentNode: null,
+      children: [],
+      childNodes: [],
+      _text: text,
+      style: { setProperty() {}, removeProperty() {} },
+      classList: { contains: () => false, add() {}, remove() {} },
+      get textContent() { return el.children.length ? el.children.map((c) => c.textContent).join("") + el._text : el._text; },
+      set textContent(v) { el._text = String(v ?? ""); },
+      get firstChild() { return el.children[0] || null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === "id") el.id = String(v); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(c) { c.parentElement = el; c.parentNode = el; el.children.push(c); el.childNodes.push(c); return c; },
+      append(...cs) { cs.forEach((c) => el.appendChild(c)); },
+      insertBefore(c, ref) {
+        c.parentElement = el; c.parentNode = el;
+        const idx = ref ? el.children.indexOf(ref) : -1;
+        if (idx >= 0) { el.children.splice(idx, 0, c); el.childNodes.splice(idx, 0, c); }
+        else { el.children.push(c); el.childNodes.push(c); }
+        return c;
+      },
+      remove() {
+        el.isConnected = false;
+        if (el.parentElement) {
+          const i = el.parentElement.children.indexOf(el);
+          if (i >= 0) el.parentElement.children.splice(i, 1);
+          const j = el.parentElement.childNodes.indexOf(el);
+          if (j >= 0) el.parentElement.childNodes.splice(j, 1);
+          el.parentElement = null; el.parentNode = null;
+        }
+      },
+      matches(sel) {
+        if (sel === "pre") return el.tagName === "PRE";
+        if (sel.includes("agy-mm-code-fold-bar")) return el.className.includes("agy-mm-code-fold-bar");
+        return false;
+      },
+      closest() { return null; },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => { for (const c of n.children) { if (c.matches(sel)) out.push(c); walk(c); } };
+        walk(el);
+        return out;
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    return el;
+  }
+  const head = makeEl("head");
+  const body = makeEl("body");
+  const html = makeEl("html");
+  html.appendChild(head);
+  html.appendChild(body);
+  const longPre = makeEl("pre", Array.from({ length: 65 }, (_, i) => `line ${i}`).join("\n"));
+  body.appendChild(longPre);
+
+  const doc = {
+    documentElement: html,
+    head,
+    body,
+    createElement: makeEl,
+    createElementNS: (_ns, tag) => makeEl(tag),
+    getElementById: (id) => html.querySelectorAll("*").find((c) => c.id === id) || null,
+    querySelector: (sel) => html.querySelector(sel),
+    querySelectorAll: (sel) => html.querySelectorAll(sel),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const win = {
+    document: doc,
+    addEventListener() {},
+    removeEventListener() {},
+    setTimeout: () => 1,
+    clearTimeout() {},
+  };
+  const sandbox = { window: win, document: doc, setTimeout: win.setTimeout, clearTimeout: win.clearTimeout, Date };
+  const st1 = vm.runInNewContext(
+    `(${installWorkbenchEnhancer.toString()})({ owner: "moat-wb", workbench: { codeFold: true, contextMenu: false, inlineDiff: false, fullTextSearch: false, thoughtTranslate: "off" } })`,
+    sandbox
+  );
+  assert.equal(st1.counts.codeFoldBlocks, 1, "long <pre> should be tracked");
+
+  // Detach the <pre> (simulating React unmounting an older chat turn) and rescan
+  longPre.remove();
+  const st2 = sandbox.window.__agyMaomaoWorkbench.scanNow();
+  assert.equal(st2.counts.codeFoldBlocks, 0, "detached <pre> MUST be pruned from tracking Map to prevent Fiber leak");
+  sandbox.window.__agyMaomaoWorkbench.destroy();
+});
+
+test("moat: HostController hostBuild fingerprint ignores ephemeral localhost port changes (no false i18n reload)", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "maomao-port-moat-"));
+  try {
+    const stateFile = path.join(tmpDir, "host-state.json");
+    let capturedProbe = "";
+    const captureClient = {
+      closed: false,
+      async evaluate(code) {
+        if (code.startsWith("({ready:")) {
+          capturedProbe = code;
+          return { ready: "complete", themed: false, owner: "", rev: 0, stale: false, hostDark: true, hostTokens: {}, hostBuild: null };
+        }
+        return { applied: true };
+      },
+      close() { this.closed = true; },
+    };
+    const hc0 = new HostController(
+      { payload: (c) => ({ ...c, image: "data:image/png;base64,AA==" }) },
+      () => {},
+      { owner: "port-cap", hostStateFile: stateFile, discover: async () => ({ port: 41234, target: { webSocketDebuggerUrl: "ws://127.0.0.1:41234/p" } }), createClient: () => captureClient }
+    );
+    await hc0.update({ enabled: false });
+    await hc0.stop();
+    assert.ok(capturedProbe.includes("hostBuild:"), "heartbeat must include hostBuild probe on initial connect");
+
+    const runProbeForPort = (port) => vm.runInNewContext(capturedProbe, {
+      window: {},
+      navigator: { userAgent: "Antigravity/2.40.0 Electron/45.1.0 Chrome/136.0.0.0" },
+      getComputedStyle: () => ({ getPropertyValue: () => "" }),
+      document: {
+        readyState: "complete",
+        body: { classList: { contains: () => false }, getAttribute: () => null },
+        documentElement: { classList: { contains: () => false }, getAttribute: () => null },
+        querySelector: () => ({ getAttribute: () => `http://127.0.0.1:${port}/assets/workbench-abc123.js` }),
+      },
+    }).hostBuild;
+
+    const b1 = runProbeForPort(41234);
+    const b2 = runProbeForPort(58901);
+    assert.equal(b1.fingerprint, b2.fingerprint, "ephemeral localhost port rotation must produce identical hostBuild fingerprint");
+
+    fs.writeFileSync(stateFile, JSON.stringify({ lastHostBuild: b1.fingerprint, agyVersion: b1.agyVersion }), "utf8");
+    const client = {
+      closed: false,
+      async evaluate(code) {
+        if (code.startsWith("({ready:")) {
+          return { ready: "complete", themed: false, owner: "", rev: 0, stale: false, hostDark: true, hostTokens: {}, hostBuild: b2 };
+        }
+        return { applied: true };
+      },
+      close() { this.closed = true; },
+    };
+    const hc = new HostController(
+      { payload: (c) => ({ ...c, image: "data:image/png;base64,AA==" }) },
+      () => {},
+      {
+        owner: "port-moat",
+        hostStateFile: stateFile,
+        discover: async () => ({ port: 58901, target: { webSocketDebuggerUrl: "ws://127.0.0.1:58901/p" } }),
+        createClient: () => client,
+      }
+    );
+    await hc.update({ enabled: false, features: { i18n: { mode: "auto" } } });
+    assert.equal(hc.lastAgyUpgradeReloadAt, null, "port-only change must NOT trigger AGY upgrade i18n reload");
+    await hc.stop();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
