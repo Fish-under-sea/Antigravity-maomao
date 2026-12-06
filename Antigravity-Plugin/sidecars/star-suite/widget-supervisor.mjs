@@ -1,10 +1,13 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+const REG_CACHE_TTL_MS = 60_000;
+const PROC_CACHE_TTL_MS = 15_000;
+let cachedRegInstall = { at: 0, value: "" };
+
 /**
- * Remove ELECTRON_RUN_AS_NODE so Electron apps spawned from an Antigravity
- * sidecar launch as full Electron desktop apps instead of plain Node.
+ * 移除 ELECTRON_RUN_AS_NODE，确保从 sidecar 启动的独立 Electron 挂件正常运行。
  */
 export function buildWidgetSpawnEnv(baseEnv = process.env) {
   const env = { ...baseEnv };
@@ -21,17 +24,24 @@ export function buildWidgetLaunchArgs({ silent = true, hideTray = true } = {}) {
 
 function readWindowsWidgetInstallPath() {
   if (process.platform !== "win32") return "";
+  const now = Date.now();
+  if (cachedRegInstall.at > 0 && now - cachedRegInstall.at < REG_CACHE_TTL_MS) {
+    return cachedRegInstall.value;
+  }
+  let val = "";
   try {
     const out = execFileSync(
       "reg.exe",
       ["query", "HKCU\\Software\\AntigravityStarSuite\\Widget", "/v", "InstallPath"],
-      { encoding: "utf8", windowsHide: true }
+      { encoding: "utf8", windowsHide: true, timeout: 1500 }
     );
     const match = /InstallPath\s+REG_\w+\s+(.+)/i.exec(out);
-    return match ? match[1].trim() : "";
+    val = match ? match[1].trim() : "";
   } catch {
-    return "";
+    val = "";
   }
+  cachedRegInstall = { at: now, value: val };
+  return val;
 }
 
 export function resolveWidgetTarget({
@@ -41,63 +51,55 @@ export function resolveWidgetTarget({
   registryInstallPath,
 } = {}) {
   const candidates = [];
-  if (configuredPath && typeof configuredPath === "string") {
-    candidates.push(path.resolve(configuredPath));
-  }
+  if (configuredPath && typeof configuredPath === "string") candidates.push(path.resolve(configuredPath));
   const regDir = registryInstallPath !== undefined ? registryInstallPath : readWindowsWidgetInstallPath();
-  if (regDir) {
-    candidates.push(path.join(regDir, "StarWidget.exe"));
-  }
-  if (localAppData) {
-    candidates.push(path.join(localAppData, "Programs", "AntigravityStarSuite", "Widget", "StarWidget.exe"));
-  }
+  if (regDir) candidates.push(path.join(regDir, "StarWidget.exe"));
+  if (localAppData) candidates.push(path.join(localAppData, "Programs", "AntigravityStarSuite", "Widget", "StarWidget.exe"));
 
   for (const exePath of candidates) {
-    if (exePath && fs.existsSync(exePath) && fs.statSync(exePath).isFile()) {
-      return {
-        kind: "exe",
-        command: exePath,
-        argsPrefix: [],
-        cwd: path.dirname(exePath),
-      };
-    }
+    try {
+      if (exePath && fs.existsSync(exePath) && fs.statSync(exePath).isFile()) {
+        return { kind: "exe", command: exePath, argsPrefix: [], cwd: path.dirname(exePath) };
+      }
+    } catch {}
   }
 
   if (repoRoot) {
-    const widgetEntry = path.join(repoRoot, "Antigravity-Cat-Widget", "src", "main", "index.cjs");
-    const electronBins = [
-      path.join(repoRoot, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron"),
-      path.join(repoRoot, "Antigravity-Cat-Widget", "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron"),
-    ];
-    if (fs.existsSync(widgetEntry)) {
-      for (const bin of electronBins) {
-        if (fs.existsSync(bin)) {
-          return {
-            kind: "electron-source",
-            command: bin,
-            argsPrefix: [widgetEntry],
-            cwd: path.join(repoRoot, "Antigravity-Cat-Widget"),
-          };
-        }
-      }
+    const entry = path.join(repoRoot, "Antigravity-Cat-Widget", "src", "main", "index.cjs");
+    const bundledElectron = path.join(repoRoot, "runtime", "electron-45.1.0", "electron.exe");
+    const devElectron = path.join(repoRoot, "node_modules", "electron", "dist", "electron.exe");
+    const electronExe = fs.existsSync(bundledElectron) ? bundledElectron : (fs.existsSync(devElectron) ? devElectron : "");
+    if (electronExe && fs.existsSync(entry)) {
+      return { kind: "electron-source", command: electronExe, argsPrefix: [entry], cwd: repoRoot };
     }
   }
   return null;
 }
 
-export function isWidgetProcessRunning() {
+function isWidgetProcessRunningSync() {
   try {
     if (process.platform === "win32") {
-      const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq StarWidget.exe", "/NH"], {
+      const out = execFileSync("tasklist.exe", ["/FI", "IMAGENAME eq StarWidget.exe", "/NH"], {
         encoding: "utf8",
         windowsHide: true,
+        timeout: 1500,
       });
       return /StarWidget\.exe/i.test(out);
     }
-    execFileSync("pgrep", ["-f", "Antigravity-Cat-Widget"], { stdio: "ignore" });
+    execFileSync("pgrep", ["-f", "Antigravity-Cat-Widget"], { stdio: "ignore", timeout: 1500 });
     return true;
   } catch {
     return false;
+  }
+}
+
+function probeWidgetProcessRunningAsync(cb) {
+  if (process.platform === "win32") {
+    execFile("tasklist.exe", ["/FI", "IMAGENAME eq StarWidget.exe", "/NH"], { encoding: "utf8", windowsHide: true, timeout: 1500 }, (err, stdout) => {
+      cb(!err && /StarWidget\.exe/i.test(String(stdout || "")));
+    });
+  } else {
+    execFile("pgrep", ["-f", "Antigravity-Cat-Widget"], { timeout: 1500 }, (err) => cb(!err));
   }
 }
 
@@ -106,11 +108,7 @@ function isRunningWithTrayOnWindows() {
   try {
     const out = execFileSync(
       "powershell.exe",
-      [
-        "-NoProfile",
-        "-Command",
-        "(Get-CimInstance Win32_Process -Filter \"Name='StarWidget.exe'\" | Select-Object -ExpandProperty CommandLine) -join \"`n\"",
-      ],
+      ["-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter \"Name='StarWidget.exe'\" | Select-Object -ExpandProperty CommandLine) -join \"`n\""],
       { encoding: "utf8", windowsHide: true, timeout: 4000 }
     );
     return /(?:^|\s)--tray(?:\s|$)/i.test(out);
@@ -121,13 +119,11 @@ function isRunningWithTrayOnWindows() {
 
 function targetSupportsLiveReload(target) {
   if (!target) return false;
-  const entryPath =
-    target.kind === "electron-source"
-      ? target.argsPrefix[0]
-      : path.join(target.cwd, "resources", "app", "Antigravity-Cat-Widget", "src", "main", "index.cjs");
+  const entryPath = target.kind === "electron-source"
+    ? target.argsPrefix[0]
+    : path.join(target.cwd, "resources", "app", "Antigravity-Cat-Widget", "src", "main", "index.cjs");
   try {
-    const src = fs.readFileSync(entryPath, "utf8");
-    return src.includes("--reload-settings");
+    return fs.readFileSync(entryPath, "utf8").includes("--reload-settings");
   } catch {
     return false;
   }
@@ -136,10 +132,10 @@ function targetSupportsLiveReload(target) {
 async function waitForWidgetExit(timeoutMs = 2000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (!isWidgetProcessRunning()) return true;
+    if (!isWidgetProcessRunningSync()) return true;
     await new Promise((r) => setTimeout(r, 100));
   }
-  return !isWidgetProcessRunning();
+  return !isWidgetProcessRunningSync();
 }
 
 export class WidgetSupervisor {
@@ -150,13 +146,23 @@ export class WidgetSupervisor {
     this.managedByPlugin = false;
     this.lastError = "";
     this.lastLaunchAt = 0;
+    this._cachedLocate = { at: 0, key: "", value: null };
+    this._cachedRunning = { at: 0, value: false, probing: false };
   }
 
-  locate() {
-    return resolveWidgetTarget({
-      configuredPath: this.getConfiguredPath(),
-      repoRoot: this.repoRoot,
-    });
+  locate(force = false) {
+    const cfgPath = String(this.getConfiguredPath() || "");
+    const now = Date.now();
+    if (!force && this._cachedLocate.at > 0 && this._cachedLocate.key === cfgPath && now - this._cachedLocate.at < REG_CACHE_TTL_MS) {
+      return this._cachedLocate.value;
+    }
+    const value = resolveWidgetTarget({ configuredPath: cfgPath, repoRoot: this.repoRoot });
+    this._cachedLocate = { at: now, key: cfgPath, value };
+    return value;
+  }
+
+  #setRunningCache(val) {
+    this._cachedRunning = { at: Date.now(), value: Boolean(val), probing: false };
   }
 
   #spawnTarget(target, extraArgs) {
@@ -171,29 +177,25 @@ export class WidgetSupervisor {
   }
 
   async ensureStarted({ silent = true, hideTray = this.getHideTray() } = {}) {
-    const target = this.locate();
+    const target = this.locate(true);
     if (!target) {
       this.lastError = "未找到 StarWidget.exe（请确认已安装星语桌宠挂件）";
       return { ok: false, reason: this.lastError };
     }
-    if (isWidgetProcessRunning()) {
-      // Upgrade older tray-based StarWidget session into headless plugin-managed mode cleanly
-      if (hideTray && isRunningWithTrayOnWindows()) {
-        return this.restart({ silent, hideTray: true });
-      }
+    if (isWidgetProcessRunningSync()) {
+      this.#setRunningCache(true);
+      if (hideTray && isRunningWithTrayOnWindows()) return this.restart({ silent, hideTray: true });
       this.lastError = "";
       return { ok: true, alreadyRunning: true };
     }
     const now = Date.now();
-    if (now - this.lastLaunchAt < 2000) {
-      return { ok: true, throttled: true };
-    }
+    if (now - this.lastLaunchAt < 2000) return { ok: true, throttled: true };
     try {
-      const args = buildWidgetLaunchArgs({ silent, hideTray });
-      this.#spawnTarget(target, args);
+      this.#spawnTarget(target, buildWidgetLaunchArgs({ silent, hideTray }));
       this.managedByPlugin = true;
       this.lastLaunchAt = now;
       this.lastError = "";
+      this.#setRunningCache(true);
       return { ok: true, started: true };
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
@@ -202,7 +204,7 @@ export class WidgetSupervisor {
   }
 
   recall({ hideTray = this.getHideTray() } = {}) {
-    const target = this.locate();
+    const target = this.locate(true);
     if (!target) {
       this.lastError = "未找到 StarWidget.exe（请确认已安装星语桌宠挂件）";
       return { ok: false, reason: this.lastError };
@@ -211,6 +213,7 @@ export class WidgetSupervisor {
       this.#spawnTarget(target, buildWidgetLaunchArgs({ silent: false, hideTray }));
       this.managedByPlugin = true;
       this.lastError = "";
+      this.#setRunningCache(true);
       return { ok: true };
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
@@ -219,13 +222,13 @@ export class WidgetSupervisor {
   }
 
   async restart({ silent = true, hideTray = this.getHideTray() } = {}) {
-    const target = this.locate();
+    const target = this.locate(true);
     if (!target) {
       this.lastError = "未找到 StarWidget.exe（请确认已安装星语桌宠挂件）";
       return { ok: false, reason: this.lastError };
     }
     try {
-      if (isWidgetProcessRunning()) {
+      if (isWidgetProcessRunningSync()) {
         this.#spawnTarget(target, ["--quit"]);
         await waitForWidgetExit(2500);
       }
@@ -233,6 +236,7 @@ export class WidgetSupervisor {
       this.managedByPlugin = true;
       this.lastLaunchAt = Date.now();
       this.lastError = "";
+      this.#setRunningCache(true);
       return { ok: true, restarted: true };
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
@@ -242,9 +246,7 @@ export class WidgetSupervisor {
 
   async reloadSettings({ hideTray = this.getHideTray(), extraFlag = "" } = {}) {
     const target = this.locate();
-    if (!target || !isWidgetProcessRunning()) {
-      return { ok: true, running: false };
-    }
+    if (!target || !isWidgetProcessRunningSync()) return { ok: true, running: false };
     if (targetSupportsLiveReload(target)) {
       const args = [...buildWidgetLaunchArgs({ silent: true, hideTray }), "--reload-settings"];
       if (extraFlag) args.push(extraFlag);
@@ -256,14 +258,16 @@ export class WidgetSupervisor {
 
   quit() {
     const target = this.locate();
-    if (!target || !isWidgetProcessRunning()) {
+    if (!target || !isWidgetProcessRunningSync()) {
       this.managedByPlugin = false;
+      this.#setRunningCache(false);
       return { ok: true, running: false };
     }
     try {
       this.#spawnTarget(target, ["--quit"]);
       this.managedByPlugin = false;
       this.lastError = "";
+      this.#setRunningCache(false);
       return { ok: true };
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
@@ -271,14 +275,27 @@ export class WidgetSupervisor {
     }
   }
 
+  /**
+   * 零阻塞状态读取：缓存定位与异步刷新进程状态，避免在 GET /api/state 热路径同步拉起 reg.exe/tasklist.exe。
+   */
   status() {
     const target = this.locate();
-    const running = isWidgetProcessRunning();
+    if (!target) {
+      this.#setRunningCache(false);
+      return { available: false, kind: null, path: "", running: false, managedByPlugin: this.managedByPlugin, error: this.lastError };
+    }
+    const now = Date.now();
+    if (!this._cachedRunning.probing && (this._cachedRunning.at === 0 || now - this._cachedRunning.at >= PROC_CACHE_TTL_MS)) {
+      this._cachedRunning.probing = true;
+      probeWidgetProcessRunningAsync((running) => {
+        this._cachedRunning = { at: Date.now(), value: running, probing: false };
+      });
+    }
     return {
-      available: Boolean(target),
-      kind: target?.kind || null,
-      path: target?.command || "",
-      running,
+      available: true,
+      kind: target.kind || null,
+      path: target.command || "",
+      running: this._cachedRunning.value,
       managedByPlugin: this.managedByPlugin,
       error: this.lastError,
     };

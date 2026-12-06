@@ -190,6 +190,13 @@ class HostController {
     this.status = { connected: false, applied: false, message: "等待连接 Antigravity" };
     this.signature = null;
     this.revision = 0;
+    this._cachedPayload = null;
+    this._hostBuildChecked = false;
+    this._lastFrameListAt = 0;
+  }
+
+  getLiveClient() {
+    return this.client && !this.client.closed ? this.client : null;
   }
 
   #ensureHostStateLoaded() {
@@ -502,11 +509,12 @@ class HostController {
     if (!this.#shouldManageFeatures(effectiveSettings)) return;
 
     const desiredMap = this.#buildDesiredModules(effectiveSettings);
+    const ownerLit = JSON.stringify(this.owner);
     const probeExpr =
       "({" +
       HOST_MODULE_SPECS.map((m) => {
         const ref = `window[${JSON.stringify(m.globalKey)}]`;
-        return `${m.id}:${ref}?{owner:${ref}.owner||'',rev:${ref}.rev||0,stale:typeof ${ref}.lastSeen==='number'&&(Date.now()-${ref}.lastSeen>20000)}:null`;
+        return `${m.id}:${ref}?(${ref}.owner===${ownerLit}&&${ref}.touch?.(),{owner:${ref}.owner||'',rev:${ref}.rev||0,stale:typeof ${ref}.lastSeen==='number'&&(Date.now()-${ref}.lastSeen>20000)}):null`;
       }).join(",") +
       "})";
 
@@ -516,8 +524,6 @@ class HostController {
     } catch {
       return;
     }
-
-    const touchKeys = [];
 
     for (const spec of HOST_MODULE_SPECS) {
       const fn = this.featureModules?.[spec.id];
@@ -540,7 +546,6 @@ class HostController {
         const isAliveMine = Boolean(cur && cur.owner === this.owner && cur.rev === expectedRev && !cur.stale);
 
         if (isAliveMine && prev && prev.sig === sig) {
-          touchKeys.push(spec.globalKey);
           continue;
         }
 
@@ -566,14 +571,6 @@ class HostController {
         this.featureStates.delete(spec.id);
         console.warn(`[host-controller] 模块 ${spec.id} 同步失败：`, err?.message || err);
       }
-    }
-
-    if (touchKeys.length > 0) {
-      try {
-        await this.client.evaluate(
-          touchKeys.map((k) => `window[${JSON.stringify(k)}]?.touch?.()`).join(";")
-        );
-      } catch {}
     }
   }
 
@@ -712,11 +709,22 @@ class HostController {
         this.port = found.port;
         this.client = this.createClient(found.target.webSocketDebuggerUrl);
         this.signature = null;
+        this._cachedPayload = null;
+        this._hostBuildChecked = false;
+        this._lastFrameListAt = 0;
       }
+      const ownerLit = JSON.stringify(this.owner);
+      const needBuild = !this._hostBuildChecked;
+      // 单次心跳合并 status()、自动 touch() 与主题探针，并剔除随机端口避免重启误触发 420KB i18n 重载
       const current = await this.client.evaluate(
-        "({ready:document.readyState,themed:!!window.__agyDreamSkinV2?.status().applied,mediaHealthy:window.__agyDreamSkinV2?.status()?.mediaHealthy!==false,mediaSrc:window.__agyDreamSkinV2?.status()?.mediaSrc||'',owner:window.__agyDreamSkinV2?.owner,rev:window.__agyDreamSkinV2?.rev||0,stale:typeof window.__agyDreamSkinV2?.lastSeen==='number'&&(Date.now()-window.__agyDreamSkinV2.lastSeen>15000),chatWidth:window.__agyDreamSkinV2?.consumeChatWidth?.()??null,hostDark:(()=>{try{const b=document.body,d=document.documentElement;return Boolean(b?.classList?.contains('dark')||b?.classList?.contains('dark-theme')||d?.classList?.contains('dark')||d?.classList?.contains('dark-theme')||d?.getAttribute?.('data-theme')==='dark'||b?.getAttribute?.('data-theme')==='dark')}catch{return false}})(),hostTokens:(()=>{try{const cs=getComputedStyle(document.documentElement);const ks=['--foreground','--secondary-foreground','--muted-foreground','--border','--card-border','--primary','--secondary','--muted','--placeholder'];const o={};for(const k of ks){const v=(cs.getPropertyValue(k)||'').trim();if(v)o[k]=v}return o}catch{return {}}})(),hostBuild:(()=>{try{const ua=String(navigator.userAgent||'');const agy=(ua.match(/Antigravity\\/([^\\s]+)/i)||[])[1]||'';const elec=(ua.match(/Electron\\/([^\\s]+)/i)||[])[1]||'';const chr=(ua.match(/Chrome\\/([^\\s]+)/i)||[])[1]||'';const s=document.querySelector('script[src]');const src=s?String(s.getAttribute('src')||s.src||'').slice(0,180):'';const ori=String(location.origin||'');return {agyVersion:agy||(elec?'Electron/'+elec:''),electronVersion:elec,chromeVersion:chr,scriptSrc:src,origin:ori,fingerprint:[agy,elec,chr,src,ori].filter(Boolean).join('|')}}catch{return {agyVersion:'',fingerprint:''}}})()})"
+        "({ready:document.readyState,...(()=>{const w=window.__agyDreamSkinV2,s=w?.status?.();if(w&&w.owner===" + ownerLit + ")w.touch?.();return {themed:!!s?.applied,mediaHealthy:s?.mediaHealthy!==false,mediaSrc:s?.mediaSrc||'',owner:w?.owner,rev:w?.rev||0,stale:typeof w?.lastSeen==='number'&&(Date.now()-w.lastSeen>15000),chatWidth:w?.consumeChatWidth?.()??null}})(),hostDark:(()=>{try{const b=document.body,d=document.documentElement;return Boolean(b?.classList?.contains('dark')||b?.classList?.contains('dark-theme')||d?.classList?.contains('dark')||d?.classList?.contains('dark-theme')||d?.getAttribute?.('data-theme')==='dark'||b?.getAttribute?.('data-theme')==='dark')}catch{return false}})(),hostTokens:(()=>{try{const cs=getComputedStyle(document.documentElement);const ks=['--foreground','--secondary-foreground','--muted-foreground','--border','--card-border','--primary','--secondary','--muted','--placeholder'];const o={};for(const k of ks){const v=(cs.getPropertyValue(k)||'').trim();if(v)o[k]=v}return o}catch{return {}}})()," +
+        (needBuild
+          ? "hostBuild:(()=>{try{const ua=String(navigator.userAgent||'');const agy=(ua.match(/Antigravity\\/([^\\s]+)/i)||[])[1]||'';const elec=(ua.match(/Electron\\/([^\\s]+)/i)||[])[1]||'';const chr=(ua.match(/Chrome\\/([^\\s]+)/i)||[])[1]||'';const s=document.querySelector('script[src]');const rawSrc=s?String(s.getAttribute('src')||s.src||'').slice(0,180):'';const normSrc=rawSrc.replace(/^https?:\\/\\/(?:127\\.0\\.0\\.1|localhost):\\d+/i,'');return {agyVersion:agy||(elec?'Electron/'+elec:''),electronVersion:elec,chromeVersion:chr,scriptSrc:normSrc,fingerprint:[agy,elec,chr,normSrc].filter(Boolean).join('|')}}catch{return {agyVersion:'',fingerprint:''}}})()"
+          : "hostBuild:null") +
+        "})"
       );
       if (revision !== this.revision || this.stopping) return;
+      if (needBuild && current?.hostBuild) this._hostBuildChecked = true;
 
       this.hostThemeContext = {
         hostDark: Boolean(current.hostDark),
@@ -780,7 +788,10 @@ class HostController {
         }
       }
       const signature = JSON.stringify(effectiveSettings);
-      const rawPayload = this.loader.payload(effectiveSettings);
+      const rawPayload = (this._cachedPayload && this._cachedPayload.sig === signature && current.mediaHealthy !== false)
+        ? this._cachedPayload.value
+        : this.loader.payload(effectiveSettings);
+      this._cachedPayload = { sig: signature, value: rawPayload };
       const expectedMediaSrc = rawPayload.mediaUrl || rawPayload.image || "";
       const mediaBroken =
         current.themed &&
@@ -788,7 +799,9 @@ class HostController {
         (current.mediaHealthy === false ||
           (Boolean(current.mediaSrc) && Boolean(expectedMediaSrc) && current.mediaSrc !== expectedMediaSrc));
       if (!current.themed || current.stale || current.rev !== THEME_REV || signature !== this.signature || mediaBroken) {
-        const payload = { ...rawPayload, owner: this.owner };
+        const freshPayload = mediaBroken ? this.loader.payload(effectiveSettings) : rawPayload;
+        this._cachedPayload = { sig: signature, value: freshPayload };
+        const payload = { ...freshPayload, owner: this.owner };
         const result = await this.client.evaluate("(" + installTheme.toString() + ")(" + JSON.stringify(payload) + ")");
         this.signature = signature;
         this.report({
@@ -796,8 +809,6 @@ class HostController {
           ...result,
           message: result.applied ? "已应用到真实 Antigravity · 可随时关闭" : "宿主布局已变化，等待重新应用",
         });
-      } else if (current.owner === this.owner) {
-        await this.client.evaluate("window.__agyDreamSkinV2?.touch?.()");
       }
       // Isolated: plugin feature module or iframe CDP failures must never disconnect main HostController or flash black
       if (this.#shouldManageFeatures(effectiveSettings)) {
@@ -821,6 +832,10 @@ class HostController {
 
   async syncPluginFrames(effectiveSettings) {
     if (!this.port || typeof this.listTargets !== "function") return;
+    const nowCheck = this.now();
+    const forceList = !effectiveSettings || this.frameStates.size > 0 || this.frameBackoff.size > 0 || this.swarmI18nStates.size > 0 || this._lastFrameListAt === 0;
+    if (!forceList && nowCheck - this._lastFrameListAt < 10000) return;
+    this._lastFrameListAt = nowCheck;
     let targets = [];
     try {
       targets = await this.listTargets(this.port);
@@ -1001,7 +1016,7 @@ class HostController {
     clearInterval(this.timer);
     this.stopping = false;
     this.update(settings);
-    this.timer = setInterval(() => this.tick(), 2500);
+    this.timer = setInterval(() => this.tick(), 4000);
   }
 
   update(settings) {

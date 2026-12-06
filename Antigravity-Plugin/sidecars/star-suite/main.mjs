@@ -340,12 +340,13 @@ export async function createStarSuiteService(options = {}) {
   const readQuotaCached = async (force = false) => {
     if (!quotaBridge?.readQuotaSnapshot) return null;
     const now = Date.now();
-    if (!force && cachedQuota.value && now - cachedQuota.at < 20000) {
+    if (!force && cachedQuota.value && now - cachedQuota.at < 45000) {
       return cachedQuota.value;
     }
     try {
       const snap = await quotaBridge.readQuotaSnapshot({
         appDataDir,
+        client: controller.getLiveClient?.() || null,
         discover: options.discover,
         createClient: options.createClient,
       });

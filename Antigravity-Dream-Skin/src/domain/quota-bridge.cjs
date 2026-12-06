@@ -213,30 +213,66 @@ async function queryHostQuotaGroupsInBrowser(readCacheFn) {
     }
     return null;
   };
+  const packResp = (rawGroups) => rawGroups.filter((g) => g && Array.isArray(g.buckets)).map((g) => ({
+    displayName: String(g.displayName || g.name || ''),
+    buckets: g.buckets.filter((b) => b && !b.disabled).map((b) => ({
+      bucketId: String(b.bucketId || ''),
+      window: b.window || '',
+      disabled: Boolean(b.disabled),
+      remainingFraction: b.remaining && b.remaining.case === 'remainingFraction'
+        ? b.remaining.value
+        : (typeof b.remainingFraction === 'number' ? b.remainingFraction : null),
+      resetTimeMs: serializeTimestamp(b.resetTime != null ? b.resetTime : b.resetTimeMs),
+    })),
+  }));
+
+  // 优先复用缓存的 cloudCodeService 句柄，彻底避免每轮全量遍历 body * React Fiber
+  let service = (typeof window !== 'undefined' && window.__agyMaomaoQuotaSvc) || null;
+  if (service && typeof service.retrieveUserQuotaSummary === 'function') {
+    try {
+      const resp = await service.retrieveUserQuotaSummary(undefined, false);
+      const rawGroups = resp && resp.response && resp.response.groups;
+      if (Array.isArray(rawGroups) && rawGroups.length) {
+        const groups = packResp(rawGroups);
+        return { cacheAvailable: groups.length > 0, groups, fetchedAt: Date.now() };
+      }
+    } catch {
+      service = null;
+      try { delete window.__agyMaomaoQuotaSvc; } catch {}
+    }
+  }
+
   const seen = new Set();
+  const findFromEl = (el) => {
+    if (!el) return null;
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+    let fiber = key ? el[key] : null;
+    for (; fiber && !seen.has(fiber); fiber = fiber.return) {
+      seen.add(fiber);
+      const svc = fiber.memoizedProps && fiber.memoizedProps.value && fiber.memoizedProps.value.core && fiber.memoizedProps.value.core.cloudCodeService;
+      if (svc && typeof svc.retrieveUserQuotaSummary === 'function') return svc;
+    }
+    return null;
+  };
+
   if (typeof document !== 'undefined') {
-    for (const el of document.querySelectorAll('body *')) {
-      const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
-      let fiber = key ? el[key] : null;
-      for (; fiber && !seen.has(fiber); fiber = fiber.return) {
-        seen.add(fiber);
-        const service = fiber.memoizedProps && fiber.memoizedProps.value && fiber.memoizedProps.value.core && fiber.memoizedProps.value.core.cloudCodeService;
-        if (typeof (service && service.retrieveUserQuotaSummary) !== 'function') continue;
-        const response = await service.retrieveUserQuotaSummary(undefined, false);
-        const rawGroups = response && response.response && response.response.groups;
-        if (!Array.isArray(rawGroups) || !rawGroups.length) break;
-        const groups = rawGroups.filter((g) => g && Array.isArray(g.buckets)).map((g) => ({
-          displayName: String(g.displayName || g.name || ''),
-          buckets: g.buckets.filter((b) => b && !b.disabled).map((b) => ({
-            bucketId: String(b.bucketId || ''),
-            window: b.window || '',
-            disabled: Boolean(b.disabled),
-            remainingFraction: b.remaining && b.remaining.case === 'remainingFraction'
-              ? b.remaining.value
-              : (typeof b.remainingFraction === 'number' ? b.remainingFraction : null),
-            resetTimeMs: serializeTimestamp(b.resetTime != null ? b.resetTime : b.resetTimeMs),
-          })),
-        }));
+    const rootFirst = document.getElementById('root');
+    if (rootFirst) {
+      // 从 #root 首个深层叶节点向上回溯至 Provider，O(depth) 命中，免扫整棵 DOM
+      let probe = rootFirst;
+      for (let d = 0; d < 12 && probe && probe.firstElementChild; d++) probe = probe.firstElementChild;
+      service = findFromEl(probe) || findFromEl(rootFirst);
+    }
+    if (!service) {
+      const nodes = document.querySelectorAll('#root > *, [data-testid="agent-input-box"], body *');
+      for (let i = 0; i < nodes.length && !service; i++) service = findFromEl(nodes[i]);
+    }
+    if (service) {
+      try { if (typeof window !== 'undefined') window.__agyMaomaoQuotaSvc = service; } catch {}
+      const response = await service.retrieveUserQuotaSummary(undefined, false);
+      const rawGroups = response && response.response && response.response.groups;
+      if (Array.isArray(rawGroups) && rawGroups.length) {
+        const groups = packResp(rawGroups);
         return { cacheAvailable: groups.length > 0, groups, fetchedAt: Date.now() };
       }
     }
@@ -310,28 +346,32 @@ async function readQuotaSnapshot(opts = {}) {
 
   const discoverFn = opts.discover || discover;
   const createClient = opts.createClient || ((url) => new (opts.Client || Cdp)(url, { handshakeTimeout: 1500, requestTimeout: 3500 }));
-  let client = null;
+  const sharedClient = opts.client && !opts.client.closed ? opts.client : null;
+  let client = sharedClient;
+  let ownsClient = false;
 
   try {
-    const host = await discoverFn();
-    if (!host || !host.target || !host.target.webSocketDebuggerUrl) {
-      const cached = readJsonSafe(cacheFile);
-      if (cached && Array.isArray(cached.groups) && cached.groups.length) {
-        const groups = normalizeQuotaGroups(cached.groups);
-        const obs = Number.isFinite(cached.observedAt) ? cached.observedAt : null;
-        return buildQuotaResult(groups, {
-          status: 'cached',
-          online: false,
-          cached: true,
-          stale: obs == null || nowMs - obs >= staleThresholdMs,
-          fetchedAt: cached.fetchedAt ?? null,
-          observedAt: obs,
-        });
+    if (!client) {
+      const host = await discoverFn();
+      if (!host || !host.target || !host.target.webSocketDebuggerUrl) {
+        const cached = readJsonSafe(cacheFile);
+        if (cached && Array.isArray(cached.groups) && cached.groups.length) {
+          const groups = normalizeQuotaGroups(cached.groups);
+          const obs = Number.isFinite(cached.observedAt) ? cached.observedAt : null;
+          return buildQuotaResult(groups, {
+            status: 'cached',
+            online: false,
+            cached: true,
+            stale: obs == null || nowMs - obs >= staleThresholdMs,
+            fetchedAt: cached.fetchedAt ?? null,
+            observedAt: obs,
+          });
+        }
+        return buildQuotaResult([], { status: 'waiting-host', online: false, cached: false, stale: true });
       }
-      return buildQuotaResult([], { status: 'waiting-host', online: false, cached: false, stale: true });
+      client = createClient(host.target.webSocketDebuggerUrl);
+      ownsClient = true;
     }
-
-    client = createClient(host.target.webSocketDebuggerUrl);
     const sample = await client.evaluate(
       `(${queryHostQuotaGroupsInBrowser.toString()})(${readHostQuotaGroupsInBrowser.toString()})`
     );
@@ -397,7 +437,7 @@ async function readQuotaSnapshot(opts = {}) {
     }
     return buildQuotaResult([], { status: 'query-failed', online: false, cached: false, stale: true });
   } finally {
-    try { client?.close(); } catch {}
+    if (ownsClient) { try { client?.close(); } catch {} }
   }
 }
 
