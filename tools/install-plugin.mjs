@@ -139,9 +139,13 @@ export function installStarSuitePlugin(options = {}) {
     );
   }
 
-  // Bundle built-in Cat Pet static assets into self-contained runtime/Antigravity-Dream-Skin/assets/cat-pet/*
-  const petFramesSrc = path.join(widgetSrcDir, "assets", "character-packs", "gemini-star-v1", "frames");
+  // Bundle built-in Cat Pet static assets (preferring optimized 512x428 runtime frames)
+  const optimizedPetFramesSrc = path.join(skinSrcDir, "assets", "cat-pet", "frames");
+  const legacyPetFramesSrc = path.join(widgetSrcDir, "assets", "character-packs", "gemini-star-v1", "frames");
+  const petFramesSrc = fs.existsSync(optimizedPetFramesSrc) ? optimizedPetFramesSrc : legacyPetFramesSrc;
+  const activePetFrames = new Set(["idle.png", "blink.png", "proud-v3.png", "sad-v3.png"]);
   for (const name of collectDirFiles(petFramesSrc, new Set([".png", ".webp", ".gif", ".svg"]))) {
+    if (petFramesSrc === legacyPetFramesSrc && !activePetFrames.has(name)) continue;
     addCopy(
       path.join(petFramesSrc, name),
       path.join(stagedRuntimeRoot, "Antigravity-Dream-Skin", "assets", "cat-pet", "frames", name)
