@@ -84,7 +84,11 @@ function getStartupLogFilePath(opts = {}) {
 }
 
 function getTelemetryIndexFilePath(opts = {}) {
-  return path.join(resolveUnifiedDataDir(opts), "telemetry-index-v1.json");
+  return path.join(resolveUnifiedDataDir(opts), "telemetry-meta-v2.json");
+}
+
+function getTelemetryEventsIndexFilePath(opts = {}) {
+  return path.join(resolveUnifiedDataDir(opts), "telemetry-events-v2.json");
 }
 
 function getLegacyDataDirs(opts = {}) {
@@ -266,6 +270,7 @@ module.exports = {
   getSubagentArchivesDir,
   getStartupLogFilePath,
   getTelemetryIndexFilePath,
+  getTelemetryEventsIndexFilePath,
   getLegacyDataDirs,
   migrateLegacyStorage,
 };
