@@ -1,7 +1,7 @@
 // Serialized into the host by its existing local CDP endpoint. No app files are modified.
 async function installTheme(config) {
   const key = "__agyDreamSkinV2";
-  const THEME_REV = 27;
+  const THEME_REV = 28;
   if (window[key]) {
     if (window[key].owner && window[key].owner !== config.owner) {
       const dead = typeof window[key].lastSeen === "number" && Date.now() - window[key].lastSeen > 15000;
@@ -280,10 +280,10 @@ async function installTheme(config) {
  html.agy-dream-active-v2 :is(.bg-sidebar, aside, [role=navigation]) :is([data-testid="conversation-row-sidebar"], [data-testid="project-header"], [data-testid="new-conversation-button"], [data-testid="ssh-machine-switcher"], [aria-selected=true], [aria-current=true], [data-state=active], [data-selected="true"], [class~="bg-sidebar-muted"], [class~="bg-sidebar-secondary"], .agy-sidebar-row, [data-testid="conversation-row-history"]) { border-radius: var(--agy-radius-inner, 11px) !important; }
  html.agy-dream-active-v2 :is(.bg-sidebar, aside, [role=navigation]) :is([aria-selected=true], [aria-current=true], [data-state=active], [data-selected="true"], [class~="bg-sidebar-muted"], [class~="bg-sidebar-secondary"]) { background: linear-gradient(180deg, var(--lg-sel-top), var(--lg-sel-bot)) !important; box-shadow: inset 0 1px 0 var(--lg-sel-rim), 0 2px 8px rgba(0, 0, 0, .14) !important; }
  html.agy-dream-active-v2 [data-agy-theme-style="star-neko"] :is(.bg-sidebar, aside, [role=navigation]) :is([aria-selected=true], [aria-current=true], [data-state=active], [data-selected="true"], [class~="bg-sidebar-muted"], [class~="bg-sidebar-secondary"]) { background-color: rgba(68, 55, 84, 0.42) !important; background-image: radial-gradient(circle at 92% 22%, #f0c5ff55 0 2px, transparent 3px), repeating-linear-gradient(125deg, transparent 0 18px, #b9a2f519 18px 19px), linear-gradient(110deg, #9e8ce526, #e5b5f416) !important; box-shadow: inset 3px 0 #bda2f2, inset 0 0 0 1px #bda2f238 !important; }
- html.agy-dream-active-v2 [data-agy-titlebar-wrap="1"] { position: relative !important; z-index: 60 !important; }
+ html.agy-dream-active-v2 :is([data-agy-titlebar-wrap="1"], header:has([data-testid="title-menu-bar"]), .titlebar:has([data-testid="title-menu-bar"])):not(html):not(body):not(#root):not(#app):not([data-agy-dream-root]) { position: relative !important; z-index: 60 !important; }
  html.agy-dream-active-v2 [data-testid="title-menu-bar"] { position: relative !important; z-index: 60 !important; background-color: var(--sidebar) !important; background-image: none !important; -webkit-backdrop-filter: var(--lg-filter-sidebar, blur(18px) saturate(165%)) !important; backdrop-filter: var(--lg-filter-sidebar, blur(18px) saturate(165%)) !important; border-color: var(--lg-rim-line) !important; }
  html.agy-dream-active-v2 [data-agy-theme-style="star-neko"] [data-testid="title-menu-bar"] { background-image: radial-gradient(ellipse at 0 0, #a88ee51a, transparent 42%) !important; }
- html.agy-dream-active-v2 :is(header, [role=tablist], .titlebar):not([data-testid="title-menu-bar"]) { background-color: color-mix(in srgb, var(--lg-surface) var(--agy-glass-header-fill, 84%), transparent) !important; -webkit-backdrop-filter: var(--lg-filter-header, blur(14px) saturate(165%)) !important; backdrop-filter: var(--lg-filter-header, blur(14px) saturate(165%)) !important; border-color: var(--lg-rim-line) !important; }
+ html.agy-dream-active-v2 :is(header, [role=tablist], .titlebar):not([data-testid="title-menu-bar"]):not(:has([data-testid="title-menu-bar"])) { background-color: color-mix(in srgb, var(--lg-surface) var(--agy-glass-header-fill, 84%), transparent) !important; -webkit-backdrop-filter: var(--lg-filter-header, blur(14px) saturate(165%)) !important; backdrop-filter: var(--lg-filter-header, blur(14px) saturate(165%)) !important; border-color: var(--lg-rim-line) !important; }
  html.agy-dream-active-v2 [data-testid="aux-pane-split"] [class*="bg-[var(--shell-canvas)]"] { background-color: transparent !important; border-radius: var(--agy-radius-inner, 11px) !important; }
  html.agy-dream-active-v2 [data-testid="aux-pane-split"] .flex-grow.overflow-hidden:has([data-testid="sidecar-iframe"]) { border-radius: var(--agy-radius-card, 16px) !important; background-color: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: inset 0 0 0 1px var(--lg-rim-line) !important; }
  html.agy-dream-active-v2 [data-testid="sidecar-iframe-slot"] { background: transparent !important; background-image: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; border: 0 !important; padding: 4px !important; border-radius: var(--agy-radius-card, 16px) !important; }
@@ -312,7 +312,7 @@ async function installTheme(config) {
  html.agy-dream-active-v2 .agy-sheet .surface-composer :is([data-lexical-editor="true"], [contenteditable="true"], .agy-composer-footer, [data-testid="input-box-bottom-toolbar"]) { background-color: transparent !important; background-image: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; border-radius: var(--agy-radius-inner, 11px) !important; }
  html.agy-dream-active-v2 .agy-sheet .surface-composer img { border-radius: var(--agy-radius-inner, 11px) !important; }
  html.agy-dream-active-v2 :is(button.surface-opaque, .agy-scroll-bottom) { background-color: color-mix(in srgb, var(--lg-surface) var(--agy-glass-control-fill, 72%), var(--lg-control-bg)) !important; border-color: var(--lg-rim-line) !important; border-radius: var(--agy-radius-inner, 11px) !important; }
- html.agy-dream-active-v2 :is([data-mention-menu][role="listbox"], [data-browser-occluder="true"], [data-testid="title-menu-bar"] .surface-opaque, .typeahead-popover.mentions-menu) { z-index: 9999 !important; }
+ html.agy-dream-active-v2 :is([data-mention-menu][role="listbox"], [data-browser-occluder="true"], [data-testid="title-menu-bar"] :is(.surface-opaque, [role="menu"], [data-popover-popup], [data-radix-popper-content-wrapper], .agy-overlay), [role="menu"]:not([role="dialog"] *):not(.toast-root):not(.toast-viewport *), .typeahead-popover.mentions-menu) { z-index: 9999 !important; }
  html.agy-dream-active-v2 :is([data-mention-menu][role="listbox"], [data-browser-occluder="true"], [data-testid="title-menu-bar"] .surface-opaque, .typeahead-popover.mentions-menu, .agy-overlay, [data-select-popup], [data-popover-popup], [data-radix-popper-content-wrapper], .quick-input-widget, .agy-fastpick, [role=menu], [role=dialog]):not(.toast-root):not(.toast-viewport *):not([data-agy-maomao-radial="1"]):not([data-agy-maomao-radial="1"] *) { background-color: color-mix(in srgb, var(--lg-pop-surface) max(var(--agy-glass-overlay-fill, 68%), 82%), var(--lg-overlay-wash)) !important; background-image: radial-gradient(420px 110px at 14% -12px, color-mix(in srgb, var(--lg-tint, #ffffff) 22%, rgba(255, 255, 255, .12)) 0%, transparent 62%), linear-gradient(175deg, rgba(255, 255, 255, .055) 0%, transparent 72%) !important; -webkit-backdrop-filter: var(--lg-filter-overlay, blur(22px) saturate(165%)) !important; backdrop-filter: var(--lg-filter-overlay, blur(22px) saturate(165%)) !important; border: 1px solid var(--lg-rim-line) !important; border-radius: var(--agy-radius-card, 16px) !important; box-shadow: inset 0 1px 0 var(--lg-rim-inset-top), inset 0 -1px 0 var(--lg-rim-shade), var(--lg-shadow-pop) !important; color: var(--foreground) !important; }
  html.agy-dream-active-v2 [data-radix-popper-content-wrapper] [role=menu] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
  html.agy-dream-active-v2 :is(.agy-toast, .agy-tip-card) { background-color: color-mix(in srgb, var(--lg-pop-surface) 95%, var(--lg-overlay-wash)) !important; background-image: linear-gradient(175deg, rgba(255, 255, 255, .045) 0%, transparent 72%) !important; border: 1px solid var(--lg-rim-line) !important; border-radius: var(--agy-radius-inner, 11px) !important; box-shadow: inset 0 1px 0 var(--lg-rim-inset-top), var(--lg-shadow-pop) !important; color: var(--foreground) !important; }
@@ -572,10 +572,14 @@ async function installTheme(config) {
     }
     if (welcome) mark(welcome, "data-agy-dream-welcome");
 
-    // 替代全局 *:has(> [data-testid="title-menu-bar"]) 与 :has(width: 0)
+    // 替代全局 *:has(> [data-testid="title-menu-bar"]) 与 :has(width: 0)（覆盖两级顶栏祖先避免遮挡下拉菜单）
     const tb = document.querySelector?.('[data-testid="title-menu-bar"]');
-    if (tb?.parentElement && !tb.parentElement.hasAttribute?.("data-agy-titlebar-wrap")) {
-      tb.parentElement.setAttribute("data-agy-titlebar-wrap", "1");
+    for (let anc = tb?.parentElement, depth = 0; anc && depth < 2; anc = anc.parentElement, depth++) {
+      if (anc === document.documentElement || anc === document.body || anc === root || anc.id === "root" || anc.id === "app") break;
+      if (!anc.hasAttribute?.("data-agy-titlebar-wrap")) {
+        saved.push([anc, "data-agy-titlebar-wrap", null]);
+        anc.setAttribute("data-agy-titlebar-wrap", "1");
+      }
     }
     const firstSplit = document.querySelector?.('[data-split-root="true"] > .flex:first-child');
     const sbClosed = Boolean(firstSplit && String(firstSplit.getAttribute?.("style") || "").includes("width: 0"));
@@ -1185,4 +1189,4 @@ html.agy-dream-plugin-frame-v2 ::-webkit-scrollbar-thumb { background: rgba(255,
   return { applied: true, rev: FRAME_REV };
 }
 
-module.exports = { THEME_REV: 27, FRAME_REV: 5, installTheme, installPluginFrameTheme };
+module.exports = { THEME_REV: 28, FRAME_REV: 5, installTheme, installPluginFrameTheme };

@@ -136,7 +136,7 @@ test("moat: HostController serializes rapid concurrent update() + tick() bursts 
         const payload = JSON.parse(expr.slice(expr.lastIndexOf(")({") + 2, -1));
         await new Promise((r) => setTimeout(r, 8));
         appliedOpacities.push(payload.opacity);
-        state = { ready: "complete", themed: true, owner: payload.owner, rev: 27, stale: false, mediaHealthy: true };
+        state = { ready: "complete", themed: true, owner: payload.owner, rev: 28, stale: false, mediaHealthy: true };
         inFlightApply--;
         return { applied: true };
       }

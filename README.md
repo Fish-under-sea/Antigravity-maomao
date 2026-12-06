@@ -1,10 +1,35 @@
+<div align="center">
+
+<img src="Antigravity-Cat-Widget/assets/character-packs/gemini-star-v1/frames/idle.png" alt="猫猫壁纸 · Antigravity-maomao" width="140">
+
 # 猫猫壁纸 · Antigravity-maomao
 
-给 Antigravity 注入一整套丝滑液态玻璃皮肤、4K 60fps 本地 MP4 动态壁纸与 Gemini 猫娘桌宠托管（原生插件架构，零 `app.asar` 补丁、升级不掉配置）。
+<p><a href="README.md"><b>简体中文</b></a> · <a href="README.en.md">English</a></p>
 
-**支持原生 Antigravity 2.x 插件模式与独立桌面运行。Windows x64 本地项目，非 Google 官方产品。**
+<p>
+  <img alt="Status" src="https://img.shields.io/badge/Status-Maintained%20%7C%20%E5%B8%B8%E8%A7%84%E7%BB%B4%E6%8A%A4-1f6feb?style=flat-square">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20x64-0078d4?style=flat-square">
+  <img alt="Host" src="https://img.shields.io/badge/Antigravity-2.x%20Native%20Plugin-8A2BE2?style=flat-square">
+</p>
 
-## 快速安装（猫猫壁纸原生插件 · 推荐）
+<p><b>给 Antigravity 注入液态玻璃皮肤、4K 60fps 本地 MP4 动态壁纸与 Gemini 猫娘桌宠托管——原生插件架构，零 app.asar 补丁、升级不掉配置。</b></p>
+
+</div>
+
+> [!NOTE]
+> **维护状态：常规维护（Maintained）** — 本项目持续跟进上游适配与关键功能完善。核心主力项目请见 [Fish-under-sea 主页](https://github.com/Fish-under-sea)。
+
+> **支持原生 Antigravity 2.x 插件模式与独立桌面运行。Windows x64 本地项目，非 Google 官方产品。**
+
+## ✨ 核心特性
+
+- **Antigravity 原生插件架构**：随宿主启动，不修改 Antigravity 安装目录、`app.asar` 或桌面快捷方式，自动更新不掉配置。
+- **液态玻璃皮肤 & 4K 本地 MP4 动态壁纸（Dream Skin）**：支持本地 `.mp4` / `.webm` 视频与 `.png` / `.jpg` / `.webp` / `.gif` 图片作为工作台背景；可调磨砂强度、遮罩、缩放（100%–200%）、全局字体色彩与会话栏边缘拖拽宽度；代码编辑器与终端保留保护背景，退出即自动还原。
+- **喵言喵语 · Gemini 猫娘桌宠（Cat Widget）**：半身猫娘、按压 Q 弹、拖动、左右下角吸附转身（140–360px）、50 句中文傲娇台词、4 套 8 段音效（默认静音），以及 **Gemini Models 5 小时 / 1 周额度气泡**与近 90 天本地用量账本。
+- **窗口跟随与双模式**：支持桌面模式与「仅在 Antigravity 窗口内显示」模式（0.2.14+ 优化拖动跟随、正常层级遮挡、宿主隐藏/最小化自动隐藏）、置顶、鼠标穿透与托盘唤回。
+
+## 🚀 快速安装（猫猫壁纸原生插件 · 推荐）
 
 ### 方式一：Release 资产包一键安装（无需 git clone）
 
@@ -22,141 +47,71 @@ npm run install:plugin
 
 该命令会自动将插件与运行时安装至 `~/.gemini/config/plugins/antigravity-star-suite/` 并在 `~/.gemini/config/config.json` 中启用。详细插件说明见 [Antigravity-Plugin/README.md](Antigravity-Plugin/README.md)。
 
-<p align="center"><img src="Antigravity-Cat-Widget/assets/character-packs/gemini-star-v1/frames/idle.png" width="260" alt="星语 Gemini 猫娘桌宠"></p>
+### 方式三：独立桌面模式（从源码运行）
 
-## 喵言喵语 · Cat Widget
-
-<p align="center"><img src="docs/images/widget-quota.png" width="300" alt="桌宠额度气泡，手动演示数据"></p>
-
-图中 14% / 68% 为隔离测试手动填写的演示数据，不是公开账号额度。
-
-- 半身猫娘、按压与弹性回弹、拖动、左右下角吸附和转身，支持 140–360 像素大小。
-- 额度气泡提供 **Gemini Models 5 小时 / 1 周两根额度条**；低于等于 30% 为琥珀色，低于等于 10% 为玫红色。
-- 气泡默认收起，点击展开；空闲约 6.5 秒收起，悬停暂停。四页依次是 Gemini Models、喵言喵语、今日用量、最近步骤；台词页点击角色换句。
-- 50 句中文傲娇台词、可关闭的得意与委屈彩蛋、呼吸和流光；减少动态设置可停用动态效果。
-- 桌面模式与“仅在 Antigravity 窗口内显示”模式，支持置顶、鼠标穿透、托盘唤回、重启挂件与设置撤回。
-- 按下/松开配对音效，公开版包含 **四套、八段**可明确记录许可的音效，默认静音。
-- 读取本机日志中的数值元数据，按会话和模型步骤去重，保留最近 90 天账本，不保存聊天正文。
-- 为宿主最小化恢复、休眠恢复、辅助进程失联、渲染崩溃与空白画面提供恢复处理。
-
-### 额度怎样读取
-
-挂件每次启动立即通过已登录 Antigravity 宿主自身的后台额度服务查询 **Gemini Models 的 5 小时 / 1 周剩余比例**，不自动打开 Settings → Models；设置中的“读取宿主额度”也使用相同后台路径。成功后每 30 秒查询；启动连接失败或尚未初始化时按 3、6、12、24、30 秒退避重试。并发请求去重，停止后的旧响应不会覆盖新状态。
-
-后台查询使用**未公开的宿主内部服务**，通过本机 CDP 与 React 服务结构定位，不读取或导出 API 密钥、登录令牌和聊天正文，不修改宿主安装文件。它不是 Google 承诺稳定的公开接口；宿主升级可能失配。旧版缓存仅作为兼容回退，不等于实时额度。
-
-查询失败时保留本次运行已读取的旧值并标记待更新；无数值时显示未知。切换宿主目标清空缓存，重启不从文件恢复账户额度。**本机观察时间不等于服务器更新时间**。同一宿主内切换账号后，旧值可能短暂保留直到下一次查询完成。
-
-### 其他电脑使用条件与排错
-
-- Windows 10/11 x64，Node.js 22+，按下方步骤安装依赖并编译原生辅助程序。
-- Antigravity 已运行且登录，并提供已有的 localhost CDP 调试端口。源码运行无端口时只等待；安装版可用开始菜单“一键连接 Antigravity”配置仅本机连接，需要重启时由用户保存任务后确认。
-- 设置页显示等待连接、查询失败或宿主初始化中/接口不兼容；这些状态不能当作余额为零。可点“读取宿主额度”后台重试。
-- 本次验证基于开发机当前宿主；尚未在第二台电脑及所有宿主版本、多屏/DPI环境完成验证，建议先试用。反馈时提供系统/宿主版本与上述状态，不要提交令牌或原始会话日志。
-
-也可手动分别填写两个周期比例，明确标记为手动记录。tokens 不用于推算账户余额或金额。
-
-## Dream Skin
-
-<p align="center"><img src="Antigravity-Dream-Skin/assets/wallpapers/gemini-character-sheet-v1/wallpaper.png" width="900" alt="Gemini 蓝紫设定集壁纸"></p>
-
-- 蓝紫设定集壁纸与整窗配色，覆盖主内容、侧栏、标题和控件。
-- 可调壁纸可见度、遮罩、位置与 100%–200% 缩放，支持拖动预览定位、适配窗口及裁切显示。
-- 对话正文可选透明或分段玻璃；输入区域使用圆角半透明玻璃。文字颜色保留，真实代码编辑器和终端保留保护背景。
-- 自动重连；关闭开关或从托盘退出会撤销自有节点和样式。支持撤回本次调整、居中复位与恢复默认。
-- 通过宿主已有的 localhost CDP 调试端口应用页面内样式，不修改安装目录或 app.asar。
-
-## Windows 一键安装（推荐）
-
-从 [v0.2.13 发布页](https://github.com/Monokumakuki/Antigravity-Star-Suite/releases/tag/v0.2.13) 分别下载：
-
-- `StarWidget-Setup-0.2.13-x64.exe`：星语桌宠挂件。
-- `DreamSkin-Setup-0.2.13-x64.exe`：织梦壁纸皮肤。
-
-双击后保留“安装后自动配置 Antigravity 连接（推荐）”，按需勾选“打开 Antigravity 时联动启动”，再点“一键安装”。首次若提示重启，请先保存宿主任务，再同意正常重启；不会强制结束。以后从桌面 **Antigravity（星语连接）** 打开宿主即可，不需要输入端口或命令。每个安装包独立包含 Electron，无需 Node.js、npm 或编译工具。需要 Windows 10/11 x64 与系统自带的 .NET Framework 4.x；不支持 macOS/Linux 或原生 Windows ARM64 安装。程序安装到当前用户目录，不需要管理员权限。
-
-安装页两项均为可选，首次默认关闭：
-
-- **开机登录后自动启动**：通过当前用户的 Windows 登录启动项，后台启动插件。
-- **打开 Antigravity 时联动启动**：登录后运行后台检测程序，每2秒查看同一Windows会话内的Antigravity进程。检测到宿主从未运行变为运行时，后台启动插件；壁纸联动时自动启用皮肤。宿主已运行时启用该功能也会触发一次。进程联动与宿主安装路径无关；推荐连接配置另外会备份并修改能识别的当前用户启动快捷方式，不修改宿主安装文件。
-
-两个选项可独立勾选。开始菜单 → Antigravity Star Suite → 对应插件 → **启动设置**可随时关闭。只启用开机启动时，启动辅助程序随后退出；启用联动时它持续低频检查。不自动关闭已启动插件，也不会在用户手动退出插件后反复拉起；再次关闭并打开宿主才触发下一次。
-
-Windows 设置 → 应用中可分别卸载；也可用开始菜单里的卸载入口。卸载移除启动项与自有快捷方式，保留用户设置/账本。安装包目前**未做代码签名**，Windows可能显示未知发布者提示；请核对发布来源及随包 `SHA256SUMS.txt`，不要全局关闭安全防护。
-
-安装版新增“一键连接”：自动定位宿主并配置仅本机CDP、动态分配端口；为能识别的桌面/开始菜单/任务栏快捷方式备份原文件并配置启动参数，并创建保证可用的专用桌面入口。系统级或锁定的快捷方式可能无法修改，请使用新入口。可以在“连接与启动设置”里点“恢复原启动方式”；你后来手动改过的快捷方式会保留。连接配置由两个插件共享，恢复会影响两者的宿主连接。宿主更新/重新固定图标后可再点“一键连接 / 修复”。宿主内部结构升级仍可能影响额度/皮肤，不能保证任意版本兼容。尚未完成第二台电脑、所有DPI和多屏环境验收。
-
-详细构建和卸载边界见 [安装说明](docs/INSTALLERS.md)。
-
-## 从源码运行
-
-需要 Windows 10/11 x64、Node.js 22 或更新版本，以及已安装并运行的 Antigravity。原生辅助程序使用 Windows 自带 .NET Framework C# 编译器。当前实机适配基于 **Antigravity 2.28.0**；宿主更新可能改变页面结构和缓存字段。
+需要 Windows 10/11 x64、Node.js 22+（原生辅助程序使用系统自带 .NET Framework 4.x C# 编译器），当前实机适配基于 **Antigravity 2.28.0**：
 
 ```powershell
-git clone https://github.com/Monokumakuki/Antigravity-Star-Suite.git
-cd Antigravity-Star-Suite
+git clone https://github.com/Fish-under-sea/Antigravity-maomao.git
+cd Antigravity-maomao
 npm ci
 npm run build:native
 npm run start:widget
 npm run start:skin
 ```
 
-`npm ci` 会下载锁定的 Electron 运行时。若 npm 环境禁止安装脚本，需自行完成 Electron 安装，不能只运行 `npm ci --ignore-scripts` 后直接启动。
+> 独立 Windows 安装包说明与卸载边界见 [docs/INSTALLERS.md](docs/INSTALLERS.md)（上游独立安装版参考 [v0.2.13 发布页](https://github.com/Monokumakuki/Antigravity-Star-Suite/releases/tag/v0.2.13)）。`npm ci` 会下载锁定的 Electron 运行时，请勿使用 `--ignore-scripts` 后直接启动。
 
-皮肤面板中打开“应用到 Antigravity”。宿主没有可用的本地调试端口时，面板显示等待连接。安装版可点“一键连接 Antigravity”修复；源码版需自行准备宿主连接。安装版也不会强制结束任务或修改宿主安装文件。两个程序可独立使用。
+## 📖 模块与使用说明
 
-快捷键：`Ctrl+Alt+G` 唤回挂件；`Ctrl+Alt+Shift+G` 关闭鼠标穿透。右键角色或使用系统托盘打开设置。关闭皮肤控制面板时，已启用的皮肤留在托盘；选择“退出并恢复原样”才会彻底退出。
+### 喵言喵语 · Cat Widget
 
-源码仓库不含运行时和EXE；Release另提供两个独立安装包，内含运行环境。源码用户仍需安装Node.js并编译原生辅助程序。
+<p align="center"><img src="docs/images/widget-quota.png" width="300" alt="桌宠额度气泡，手动演示数据"></p>
 
-## 配置、隐私与撤销
+> 图中 14% / 68% 为隔离测试手动填写的演示数据，非公开账号额度。
+
+- **四页气泡**：默认收起、点击展开、空闲约 6.5 秒自动收起（悬停暂停），四页依次为 *Gemini Models*（5 小时 / 1 周两根额度条，≤30% 琥珀色、≤10% 玫红色）、*喵言喵语*、*今日用量*、*最近步骤*。
+- **后台额度读取**：启动后通过已登录宿主本机 CDP 与内部后台服务查询剩余比例（不自动打开 Settings → Models，不读取或导出 API 密钥、令牌与聊天正文），成功后每 30 秒轮询，失败按 3 / 6 / 12 / 24 / 30 秒退避重试；也支持手动记录。
+- **快捷键**：`Ctrl+Alt+G` 唤回挂件；`Ctrl+Alt+Shift+G` 关闭鼠标穿透；右键角色或通过系统托盘打开设置。
+- **已知边界**：后台额度依赖未公开宿主内部服务，宿主升级可能失配；状态提示「等待连接 / 查询失败 / 接口不兼容」不等于余额为零。
+
+### 织梦皮肤 · Dream Skin
+
+<p align="center"><img src="Antigravity-Dream-Skin/assets/wallpapers/gemini-character-sheet-v1/wallpaper.png" width="900" alt="Gemini 蓝紫设定集壁纸"></p>
+
+- 蓝紫设定集壁纸与整窗配色，覆盖主内容、侧栏、标题与控件；同时支持本地 `.mp4` / `.webm` 动态视频与常见图片格式。
+- 对话正文可选透明或分段玻璃，输入区使用圆角半透明玻璃，真实代码编辑器与终端保留保护背景。
+- 自动重连；关闭开关或从托盘选择「退出并恢复原样」会彻底撤销自有节点与样式。
+
+### 配置、隐私与数据位置
 
 | 数据 | 位置 |
 | --- | --- |
-| 挂件设置与数值账本 | `%USERPROFILE%/.antigravity-cat-widget/` |
+| 挂件设置与 90 天数值账本 | `%USERPROFILE%/.antigravity-cat-widget/` |
 | 皮肤设置 | `%USERPROFILE%/.antigravity-dream-skin/` |
 | 本机原始日志（只读） | `%USERPROFILE%/.gemini/antigravity/brain/` |
 
-项目不向外部上传会话内容，不存储 API 密钥或登录令牌。数值账本、启动/恢复日志和 Electron 自身缓存保存在本机。自动化验收输出位于 `evidence/`，不提交 Git。
+项目不向外部上传会话内容，不存储 API 密钥或登录令牌。强制结束导致临时样式残留时，刷新或重开宿主即可清除。
 
-卸载前从两个托盘退出；皮肤正常退出会还原页面。强制结束导致临时样式残留时，刷新/重开宿主可清除。删除项目目录即可移除程序；保留或自行备份上述用户目录可保留设置。源码运行默认不注册开机启动。安装版仅在用户勾选时注册对应登录启动项，支持在启动设置中关闭。
-
-## 开发与验证
+## 🛠️ 开发与验证
 
 ```powershell
 npm test
 npm run verify:runtime
 ```
 
-单元测试覆盖额度缓存、去重与增量日志、异常数值、状态机、配置、宿主几何和连接生命周期等。运行检查需要本机 Microsoft Edge，会启动隔离的 Electron 测试窗口和受控浏览器；不会发送模型请求。运行检查与真实桌面合成、长期跨屏稳定性不是同一验证范围。
-
 ```text
 Antigravity-Cat-Widget/   桌宠、气泡、额度与数值日志适配器
 Antigravity-Dream-Skin/   控制面板、动态壁纸（支持本地 MP4 / 图片）与可撤回宿主样式
 Antigravity-Plugin/       Antigravity 2.x 原生插件（Sidecar 托管桌宠 + 侧栏壁纸控制台）
-shared/                  本地 CDP、持久化与第三方 ws
-tools/                   启动、原生编译、插件安装与隔离验证
+shared/                   本地 CDP、持久化与第三方 ws
+tools/                    启动、原生编译、插件安装与隔离验证
 ```
 
-## Antigravity 原生插件模式与 MP4 动态壁纸
+单元测试覆盖额度缓存、去重与增量日志、异常数值、状态机、配置、宿主几何和连接生命周期等；`verify:runtime` 需要本机 Microsoft Edge，在隔离窗口中执行且不发送模型请求。
 
-现在支持以 Antigravity 原生插件形态运行，随宿主启动且不修改 Antigravity 安装目录与桌面快捷方式，自动更新不掉配置；织梦皮肤同时支持选择本地 `.mp4` / `.webm` 视频与 `.png` / `.jpg` / `.webp` / `.gif` 图片作为工作台背景：
-
-```powershell
-npm run install:plugin
-```
-
-详细说明见 [Antigravity-Plugin/README.md](Antigravity-Plugin/README.md)。
-
-已知边界：后台额度使用未公开内部接口，可能随版本失配；没有云端计费；没有完成 codex-maid 的全部聊天、持久记忆、多账号、预测与管理功能。Windows 原生窗口跟随已在开发机器验证，所有 DPI、多屏、虚拟桌面及数小时稳定性仍需更多反馈。欢迎通过 Issues 附上版本、重现步骤与脱敏截图。
-
-## 致谢与来源许可
+## 🤝 致谢与许可
 
 - **上游致谢**：本项目基于 [Monokumakuki/Antigravity-Star-Suite](https://github.com/Monokumakuki/Antigravity-Star-Suite)（星语 · Antigravity Star Suite）深度重构与扩展，由衷感谢原作者 **Monokumakuki** 在星语猫娘桌宠、额度状态机与初代织梦皮肤上的优秀设计与开源贡献。
-- **许可说明**：原创软件代码采用 [MIT](LICENSE)。**MIT 不覆盖角色、美术、品牌标识及第三方音频。** 美术来源与范围见 [ASSETS.md](ASSETS.md)，依赖和音效见 [NOTICE.md](NOTICE.md)。
-- 角色设计参考按提供者记录署名 **ZipZipPipe**；角色与设定集图片由 AI 辅助生成，保留生成提示词，不宣称 Google 官方授权或原设的再许可权。
-- 交互和产品灵感同时致谢 [codex-maid-widget](https://github.com/Feeesack/codex-maid-widget) 与 [DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)。
-
-## 0.2.14 窗口行为更新
-
-窗口模式下，挂件留在 Antigravity 上方并随它移动；其他窗口正常遮挡二者，切换应用不主动隐藏或临时置顶。宿主隐藏、最小化、关闭或空间不足时隐藏。优化拖动跟随，去除延迟位置回写。独立安装与一键连接功能保持。
+- **美术与灵感**：角色设计参考署名 **ZipZipPipe**（图片由 AI 辅助生成，不宣称 Google 官方授权或原设再许可权）；交互与产品灵感致谢 [codex-maid-widget](https://github.com/Feeesack/codex-maid-widget) 与 [DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)。
+- **许可说明**：原创软件代码采用 [MIT](LICENSE)。**MIT 不覆盖角色、美术、品牌标识及第三方音频**——美术来源与范围见 [ASSETS.md](ASSETS.md)，依赖与音效见 [NOTICE.md](NOTICE.md)。
