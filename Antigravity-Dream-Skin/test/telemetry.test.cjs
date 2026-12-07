@@ -457,7 +457,8 @@ test('requestEvents excludes TTFT for genuine streaming (>=500ms & >=20 output t
     assert.equal(shortCall.tps, null);
     assert.equal(streamCall.tps, 160);
   } finally {
-    fs.rmSync(appDataDir, { recursive: true, force: true });
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -577,7 +578,8 @@ test('readDatabase, getConversationTelemetry, and getTrajectoryCacheStats parse 
     assert.equal(cacheStats.subagentCount, 1);
     assert.equal(cacheStats.totalBytes, tel.cacheSizeBytes);
   } finally {
-    fs.rmSync(appDataDir, { recursive: true, force: true });
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -672,7 +674,8 @@ test('getUsageDashboard filters today/week/30d/all and marks short-interval cach
     assert.equal(weekErrCall.error, 'rate limit');
     assert.equal(weekErrCall.cacheHitRate, 75);
   } finally {
-    fs.rmSync(appDataDir, { recursive: true, force: true });
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -776,7 +779,8 @@ test('getUsageDashboard recentCalls caps at 150 records in descending time order
     const statsForced = telemetryDb.getTrajectoryCacheStats(appDataDir, { force: true });
     assert.notEqual(statsForced, stats1);
   } finally {
-    fs.rmSync(appDataDir, { recursive: true, force: true });
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -827,7 +831,8 @@ test('searchTranscripts searches all/text/code scopes with turn summaries, highl
     });
     assert.equal(safeList.results.length, 1);
   } finally {
-    fs.rmSync(appDataDir, { recursive: true, force: true });
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -990,7 +995,8 @@ test('subagent archiver refuses while language_server runs, protects root convs,
     assert.equal(listedAfter.batches[0].status, 'restored');
     assert.equal(listedAfter.batches[0].restorable, false);
   } finally {
-    fs.rmSync(appDataDir, { recursive: true, force: true });
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -1154,5 +1160,58 @@ test('getSafeGitDiff returns bounded unified diff, blocks binary/outside/injecti
     assert.equal(quotaBridge.getSafeGitDiff(path.join(repoDir, 'missing.txt')).ok, false);
   } finally {
     fs.rmSync(rootTmp, { recursive: true, force: true });
+  }
+});
+
+test('getPetUsageSummary returns 15-day stacked activity series, today breakdown, and latest step context', () => {
+  const appDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-pet-summary-'));
+  try {
+    telemetryDb.clearTelemetryCaches();
+    const now = new Date(2026, 11, 7, 15, 0, 0).getTime();
+    const dayMs = 86_400_000;
+    createConversationDb(appDataDir, 'conv-pet-1', {
+      generations: [
+        buildGenerationBlob({
+          requestId: 'p-old',
+          stepIndices: [0],
+          modelName: 'gemini-4-neon',
+          inputTokens: 10000,
+          cacheReadTokens: 40000,
+          outputTokens: 2000,
+        }),
+        buildGenerationBlob({
+          requestId: 'p-today',
+          stepIndices: [1],
+          modelName: 'gemini-4-neon',
+          inputTokens: 15000,
+          cacheReadTokens: 85000,
+          outputTokens: 3500,
+        }),
+      ],
+      steps: [
+        { idx: 0, step_type: 14, metadata: buildStepMetadata(now - 3 * dayMs) },
+        { idx: 1, step_type: 14, metadata: buildStepMetadata(now - 10_000) },
+      ],
+    });
+
+    const summary = telemetryDb.getPetUsageSummary(appDataDir, { now, force: true });
+    assert.equal(summary.todaySteps, 1);
+    assert.equal(summary.todayTokens.prompt, 15000);
+    assert.equal(summary.todayTokens.cache, 85000);
+    assert.equal(summary.todayTokens.output, 3500);
+    assert.equal(summary.todayTokens.total, 103500);
+    assert.equal(summary.latest.model, 'gemini-4-neon');
+    assert.equal(summary.latest.contextUsed, 100000);
+    assert.equal(summary.latest.contextLimit, 1048576);
+    assert.equal(summary.activity.last15Days.length, 15);
+    assert.equal(summary.activity.last15Days[14].isToday, true);
+    assert.equal(summary.activity.last15Days[14].totalTokens, 103500);
+    assert.equal(summary.activity.last15Days[14].cacheRead, 85000);
+    assert.equal(summary.activity.last15Days[14].newAndOutputTokens, 18500);
+    assert.equal(summary.activity.last15TotalTokens, 155500);
+    assert.equal(summary.activity.last15MaxTokens, 103500);
+  } finally {
+    telemetryDb.clearTelemetryCaches();
+    try { fs.rmSync(appDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   }
 });

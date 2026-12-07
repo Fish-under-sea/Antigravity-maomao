@@ -452,15 +452,25 @@ test("embedded-pet: mounts Shadow DOM via CDP toString(), scales bubble proporti
     assert.equal(stage.style.getPropertyValue("--pet-scale"), "1.2");
     assert.equal(stage.style.getPropertyValue("--pet-bubble-scale"), "1.2");
 
-    // Verify character frame asset URLs
+    // Verify character frame & upstream effect asset URLs (6 frames + star/mini/tail)
     const idleImg = shadow.querySelector(".pet-frame--idle");
     const blinkImg = shadow.querySelector(".pet-frame--blink");
     const proudImg = shadow.querySelector(".pet-frame--proud");
     const sadImg = shadow.querySelector(".pet-frame--sad");
+    const biteImg = shadow.querySelector(".pet-frame--bite");
+    const hissImg = shadow.querySelector(".pet-frame--hiss");
+    const starImg = shadow.querySelector(".pet-bubble-star");
+    const miniImg = shadow.querySelector(".pet-bubble-mini");
+    const tailImg = shadow.querySelector(".pet-cue-tail");
     assert.equal(idleImg.src, `${assetBaseUrl}pet&file=idle.png`);
     assert.equal(blinkImg.src, `${assetBaseUrl}pet&file=blink.png`);
     assert.equal(proudImg.src, `${assetBaseUrl}pet&file=proud-v3.png`);
     assert.equal(sadImg.src, `${assetBaseUrl}pet&file=sad-v3.png`);
+    assert.equal(biteImg.src, `${assetBaseUrl}pet&file=bite-soft.png`);
+    assert.equal(hissImg.src, `${assetBaseUrl}pet&file=hiss-soft.png`);
+    assert.equal(starImg.src, `${assetBaseUrl}effects&file=bubble-star.png`);
+    assert.equal(miniImg.src, `${assetBaseUrl}effects&file=bubble-mini-gemini-seated.png`);
+    assert.equal(tailImg.src, `${assetBaseUrl}effects&file=gemini-cue-tail.png`);
 
     // Simulate idle.png load error -> graceful SVG fallback, no broken image crash
     idleImg.dispatchEvent("error");
@@ -470,24 +480,24 @@ test("embedded-pet: mounts Shadow DOM via CDP toString(), scales bubble proporti
     idleImg.dispatchEvent("load");
     assert.equal(stage.getAttribute("data-fallback"), null);
 
-    // Verify REV = 5 and right-dock vs left-dock orientation (exact Antigravity-Cat-Widget parity:
+    // Verify REV = 7 and right-dock vs left-dock orientation (exact Antigravity-Cat-Widget parity:
     // native idle.png faces inward-left -> right-dock is unflipped transform:none, left-dock mirrors rotateY(180deg),
-    // and bubble/close/text are NEVER mirrored!)
-    assert.equal(EMBEDDED_PET_REV, 5);
-    assert.equal(status.rev, 5);
+    // and upstream oval star-crystal bubble is NEVER mirrored; hover toolbar removed for clean canvas!)
+    assert.equal(EMBEDDED_PET_REV, 8);
+    assert.equal(status.rev, 8);
     assert.equal(status.snap, true);
     const faceEl = shadow.querySelector(".pet-face");
     const bubbleEl = shadow.querySelector(".pet-bubble");
-    const closeBtn = shadow.querySelector(".pet-bubble-close");
     const thinkingDotsEl = shadow.querySelector(".pet-thinking-dots");
     const petCss = shadow.querySelector("style").textContent;
+    assert.equal(shadow.querySelector(".pet-bubble-close"), null, "Upstream v0.2.20 bubble has no × close button");
+    assert.equal(shadow.querySelector(".pet-tools"), null, "Hover toolbar must be removed so cat stays clean");
     assert.equal(status.facing, "right");
     assert.equal(status.mirrored, false);
     assert.equal(stage.getAttribute("data-facing"), "right");
     assert.equal(stage.getAttribute("data-mirrored"), "false");
     assert.equal(faceEl.style.transform, "none");
     assert.equal(bubbleEl.style.transform || "", "");
-    assert.equal(closeBtn.style.transform || "", "");
     // Right-facing: thinking-dots sits top-right (above lower ear) with unflipped ↙ tail pointing into cat's head
     assert.equal(thinkingDotsEl.style.right, "1%");
     assert.equal(thinkingDotsEl.style.left, "auto");
@@ -504,7 +514,6 @@ test("embedded-pet: mounts Shadow DOM via CDP toString(), scales bubble proporti
     assert.equal(stage.getAttribute("data-mirrored"), "true");
     assert.equal(faceEl.style.transform, "rotateY(180deg)");
     assert.equal(bubbleEl.style.transform || "", "");
-    assert.equal(closeBtn.style.transform || "", "");
     assert.equal(thinkingDotsEl.style.left, "1%");
     assert.equal(thinkingDotsEl.style.right, "auto");
     assert.equal(thinkingDotsEl.getAttribute("data-tail-dir"), "down-right");
@@ -532,6 +541,7 @@ test("embedded-pet: mounts Shadow DOM via CDP toString(), scales bubble proporti
     assert.deepEqual(env.listenerCounts(), { window: 0, document: 0 });
     assert.equal(env.observers.every((o) => !o.active), true);
   } finally {
+    env.win.__agyMaomaoPet?.destroy?.();
     env.restore();
   }
 });
@@ -572,15 +582,15 @@ test("embedded-pet: click squish, non-repeating Chinese quips, dual press/releas
     assert.equal(st1.bubbleOpen, true);
     assert.ok(st1.bubbleText.length > 0);
 
-    // Consecutive clicks trigger quip even when quipProbability is 0, and mute silences audio
-    env.win.__agyMaomaoPet.update({ quipProbability: 0, soundEnabled: false });
-    host.shadowRoot.querySelector(".pet-bubble-close").dispatchEvent("click");
+    // Turning showBubbles off closes bubble cleanly; mute silences audio on next click
+    env.win.__agyMaomaoPet.update({ quipProbability: 0, soundEnabled: false, showBubbles: false });
     assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, false);
+    env.win.__agyMaomaoPet.update({ showBubbles: true });
     const prevAudioCount = env.audioCalls.length;
     hitEl.dispatchEvent("pointerdown", { button: 0, pointerId: 2, clientX: 1100, clientY: 600 });
     hitEl.dispatchEvent("pointerup", { pointerId: 2, clientX: 1100, clientY: 600 });
     assert.equal(env.audioCalls.length, prevAudioCount, "Muted pet must not play audio");
-    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, true, "Consecutive click must pop quip bubble");
+    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, true, "Click must pop star-crystal bubble");
 
     // Consecutive triggerQuip("idle") never repeats the same line back-to-back
     const q1 = env.win.__agyMaomaoPet.triggerQuip("idle");
@@ -599,6 +609,7 @@ test("embedded-pet: click squish, non-repeating Chinese quips, dual press/releas
 
     env.win.__agyMaomaoPet.destroy();
   } finally {
+    env.win.__agyMaomaoPet?.destroy?.();
     env.restore();
   }
 });
@@ -732,7 +743,8 @@ test("embedded-pet: reacts to host stop/cancel conversation state and telemetry 
     const thinking = env.win.__agyMaomaoPet.status();
     assert.equal(thinking.state, "thinking");
     assert.equal(thinking.bubbleOpen, true);
-    assert.match(thinking.bubbleText, /思考中/);
+    assert.equal(thinking.bubbleTone, "thinking");
+    assert.ok(thinking.bubbleText.length > 0);
 
     // Stop button removed -> completion triggers proud expression + telemetry fetch with token/tps hint
     stopBtn.remove();
@@ -757,18 +769,49 @@ test("embedded-pet: reacts to host stop/cancel conversation state and telemetry 
 
     env.win.__agyMaomaoPet.destroy();
     assert.ok(EMBEDDED_PET_ASSETS.pet.includes("proud-v3.png"));
+    assert.ok(EMBEDDED_PET_ASSETS.pet.includes("bite-soft.png"));
+    assert.ok(EMBEDDED_PET_ASSETS.pet.includes("hiss-soft.png"));
+    assert.ok(EMBEDDED_PET_ASSETS.effects.includes("bubble-star.png"));
+    assert.ok(EMBEDDED_PET_ASSETS.effects.includes("bubble-mini-gemini-seated.png"));
+    assert.ok(EMBEDDED_PET_ASSETS.stickers.includes("laugh.png"));
     assert.ok(EMBEDDED_PET_ASSETS.audio.includes("interaction-press.wav"));
   } finally {
+    env.win.__agyMaomaoPet?.destroy?.();
     env.restore();
   }
 });
 
-test("embedded-pet: clicking (poking) cat displays live 5h & weekly quota + reset countdown + cute quip, with /api/maomao/telemetry fallback", async () => {
+test("embedded-pet: upstream 5-page star-crystal oval bubble (quota+context, talk+cues/stickers, today, 15d chart, mini->cache) & telemetry fallback", async () => {
   const now = Date.now();
-  const reset5h = now + (2 * 60 + 35) * 60 * 1000; // 2h 35m
-  const resetWeekly = now + (3 * 24 + 5) * 60 * 60 * 1000; // 3d 5h
+  const reset5h = now + (2 * 60 + 35) * 60 * 1000;
+  const resetWeekly = now + (3 * 24 + 5) * 60 * 60 * 1000;
+  const mockPetSummary = {
+    ok: true,
+    todayTokens: { prompt: 12000, cache: 96000, output: 8500, total: 116500 },
+    todaySteps: 14,
+    latest: {
+      model: "gemini-4-neon",
+      tokens: { input: 24000, cache: 180000, output: 4200, total: 208200 },
+      contextUsed: 204000,
+      contextLimit: 1048576,
+    },
+    activity: {
+      last15TotalTokens: 1280000,
+      last15MaxTokens: 320000,
+      last15Days: Array.from({ length: 15 }, (_, idx) => ({
+        date: `2026-12-${String(idx + 1).padStart(2, "0")}`,
+        shortLabel: `12-${String(idx + 1).padStart(2, "0")}`,
+        isToday: idx === 14,
+        totalTokens: idx % 2 === 0 ? 120000 : 320000,
+        newAndOutputTokens: idx % 2 === 0 ? 30000 : 80000,
+        cacheRead: idx % 2 === 0 ? 90000 : 240000,
+        steps: 6,
+        conversations: 2,
+      })),
+    },
+  };
 
-  // 1) Primary /api/maomao/quota endpoint with multi-pool switching
+  // 1) Primary /api/maomao/quota + /api/maomao/pet-summary + 5-page carousel + reaction cues + mini Gemini click
   const env = createMockDomEnv({
     width: 1280,
     height: 720,
@@ -796,12 +839,15 @@ test("embedded-pet: clicking (poking) cat displays live 5h & weekly quota + rese
                 name: "Claude / GPT",
                 windows: {
                   "5h": { remaining: 25, resetAt: now + 45 * 60 * 1000 },
-                  weekly: { remaining: 12, resetAt: resetWeekly },
+                  weekly: { remaining: 9, resetAt: resetWeekly },
                 },
               },
             ],
           }),
         };
+      }
+      if (url.includes("/api/maomao/pet-summary")) {
+        return { ok: true, status: 200, json: async () => mockPetSummary };
       }
       return { ok: false, status: 404, json: async () => ({}) };
     },
@@ -810,6 +856,7 @@ test("embedded-pet: clicking (poking) cat displays live 5h & weekly quota + rese
   try {
     runSerialized(installEmbeddedPet, {
       owner: "pet-quota-click",
+      assetBaseUrl: "http://127.0.0.1:45680/asset?token=q-tok&kind=",
       sidecarBaseUrl: "http://127.0.0.1:45680",
       sidecarToken: "q-tok",
       showBubbles: true,
@@ -818,56 +865,84 @@ test("embedded-pet: clicking (poking) cat displays live 5h & weekly quota + rese
 
     const shadow = env.doc.getElementById("agy-maomao-pet-root").shadowRoot;
     const hitEl = shadow.querySelector(".pet-hit");
+    const stage = shadow.querySelector(".pet-stage");
+    const bubbleEl = shadow.querySelector(".pet-bubble");
+    const css = shadow.querySelector("style").textContent;
 
+    // Verify 100% upstream star-crystal oval pastel styling (never dark-themed, no backdrop-filter)
+    assert.match(css, /\.pet-bubble\{[\s\S]*border:2px solid #b89af4;border-radius:50%/);
+    assert.match(css, /linear-gradient\(135deg,#fff9fffa,#eee6fffa 55%,#e0dcfffa\)/);
+    assert.equal(css.includes("backdrop-filter"), false, "Upstream star-crystal bubble must avoid backdrop-filter");
+
+    // Click cat -> opens page 1 (quota) with 5h, weekly, and context load bars
     hitEl.dispatchEvent("pointerdown", { button: 0, pointerId: 11, clientX: 1120, clientY: 610 });
     hitEl.dispatchEvent("pointerup", { pointerId: 11, clientX: 1120, clientY: 610 });
-
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 30));
 
     const st = env.win.__agyMaomaoPet.status();
     assert.equal(st.bubbleOpen, true);
-    assert.equal(st.bubbleMode, "quota");
-    assert.ok(st.bubbleText.length > 0, "Quota bubble must also include cute tsundere quip");
-    assert.ok(env.fetchCalls.some((u) => u === "http://127.0.0.1:45680/api/maomao/quota?token=q-tok"));
-
-    const quotaBox = shadow.querySelector(".pet-quota");
-    assert.equal(quotaBox.hidden, false);
-    assert.equal(shadow.querySelector(".pet-quota-pool-name").textContent, "Gemini Models");
+    assert.equal(st.bubblePage, "quota");
+    assert.equal(shadow.querySelector(".pet-nav-page").textContent, "1 / 5");
+    assert.ok(env.fetchCalls.some((u) => u.includes("/api/maomao/quota?token=q-tok")));
+    assert.ok(env.fetchCalls.some((u) => u.includes("/api/maomao/pet-summary?token=q-tok")));
 
     const pctEls = shadow.querySelectorAll(".pet-quota-pct");
-    const resetEls = shadow.querySelectorAll(".pet-quota-reset");
+    assert.equal(pctEls.length, 3, "Quota page must render 3 bars: 5h, 1w, and context load");
     assert.equal(pctEls[0].textContent, "84%");
     assert.equal(pctEls[1].textContent, "62%");
-    assert.match(resetEls[0].textContent, /2h 3[56]m 后重置/);
-    assert.match(resetEls[1].textContent, /3天 5h 后重置/);
+    assert.equal(pctEls[2].textContent, "19%"); // 204000 / 1048576 ~= 19.5% -> 19%
 
-    // Switch to 2nd model pool (Claude / GPT) and verify English pool name & low/critical styling
-    // Clicking pager button (even when bubbled to .pet-bubble) must NOT close the bubble!
-    const nextBtn = shadow.querySelector(".pet-quota-next");
-    const bubbleEl = shadow.querySelector(".pet-bubble");
-    nextBtn.dispatchEvent("click", { target: nextBtn });
-    bubbleEl.dispatchEvent("click", { target: nextBtn });
-    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, true, "Clicking pager button must NOT close bubble");
-    assert.equal(shadow.querySelector(".pet-quota-pool-name").textContent, "Claude / GPT");
+    // Clicking title cycles multi-pool quota (Gemini Models -> Claude / GPT with low & critical levels)
+    const titleEl = shadow.querySelector(".pet-bubble-title");
+    assert.equal(titleEl.textContent, "Gemini Models");
+    titleEl.dispatchEvent("click", { target: titleEl });
+    assert.equal(titleEl.textContent, "Claude / GPT");
     assert.equal(pctEls[0].textContent, "25%");
     assert.equal(pctEls[0].getAttribute("data-level"), "low");
-    assert.equal(pctEls[1].textContent, "12%");
+    assert.equal(pctEls[1].textContent, "9%");
     assert.equal(pctEls[1].getAttribute("data-level"), "critical");
-    assert.match(resetEls[0].textContent, /4[56]m 后重置/);
 
-    // Verify 3 graduating thought-bubble tail dots exist & larger 28px/18px close button styling
-    const tailDots = shadow.querySelectorAll(".pet-tail-dot");
-    assert.equal(tailDots.length, 3, "Thought bubble must render 3 graduating tail dots (lg/md/sm)");
-    const petCss = shadow.querySelector("style").textContent;
-    assert.match(petCss, /\.pet-bubble-close\s*\{[\s\S]*width:\s*calc\(28px\s*\*\s*var\(--pet-bubble-scale\)\)[\s\S]*font-size:\s*calc\(18px\s*\*\s*var\(--pet-bubble-scale\)\)/);
+    // Clicking bubble body on quota advances to page 2 (talk) & activates upstream reaction cue
+    bubbleEl.dispatchEvent("click", { target: shadow.querySelector(".pet-quota") });
+    assert.equal(env.win.__agyMaomaoPet.status().bubblePage, "talk");
+    assert.equal(shadow.querySelector(".pet-nav-page").textContent, "2 / 5");
+    assert.equal(titleEl.textContent, "喵言喵语");
+    assert.ok(stage.getAttribute("data-cue"), "Talk line must activate matching upstream reaction cue");
 
-    // Clicking anywhere on bubble body text closes the bubble immediately!
-    const bubbleTextEl = shadow.querySelector(".pet-bubble-text");
-    bubbleEl.dispatchEvent("click", { target: bubbleTextEl });
-    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, false, "Clicking bubble body must close bubble");
+    // Explicit sticker cue loads sticker image via /asset?kind=stickers
+    env.win.__agyMaomaoPet.triggerQuip("idle", { text: "笑到尾巴打结了，才没有笑你" });
+    assert.equal(stage.getAttribute("data-cue"), "sticker-laugh");
+    assert.match(shadow.querySelector(".pet-sticker-reaction").src, /kind=stickers&file=laugh\.png$/);
+
+    // Next page -> page 3 (today)
+    const nextBtn = shadow.querySelector(".pet-nav-next");
+    nextBtn.dispatchEvent("click", { target: nextBtn });
+    assert.equal(env.win.__agyMaomaoPet.status().bubblePage, "today");
+    assert.equal(shadow.querySelector(".pet-nav-page").textContent, "3 / 5");
+    assert.equal(titleEl.textContent, "今日用量 · 本机");
+    assert.match(shadow.querySelector(".pet-bubble-meta").textContent, /14 个模型步骤/);
+
+    // Next page -> page 4 (latest: 15-day SVG stacked bar chart + spline trend line)
+    nextBtn.dispatchEvent("click", { target: nextBtn });
+    assert.equal(env.win.__agyMaomaoPet.status().bubblePage, "latest");
+    assert.equal(shadow.querySelector(".pet-nav-page").textContent, "4 / 5");
+    assert.equal(titleEl.textContent, "近 15 天用量");
+    assert.match(shadow.querySelector(".pet-token-chart").innerHTML, /<svg class="telemetry-daily-svg"/);
+    assert.match(shadow.querySelector(".pet-token-chart").innerHTML, /<path d="M/);
+
+    // Clicking seated mini Gemini jumps straight to page 5 (cache) from any page!
+    env.win.__agyMaomaoPet.setPage("quota");
+    const miniImg = shadow.querySelector(".pet-bubble-mini");
+    miniImg.dispatchEvent("click", { target: miniImg });
+    assert.equal(env.win.__agyMaomaoPet.status().bubblePage, "cache");
+    assert.equal(shadow.querySelector(".pet-nav-page").textContent, "5 / 5");
+    assert.equal(titleEl.textContent, "缓存与上下文");
+    assert.equal(shadow.querySelector(".pet-cache-ratio").textContent, "缓存命中 88%"); // 180000 / 204000
+    assert.equal(shadow.querySelector(".pet-cache-track").children.length, 3);
 
     env.win.__agyMaomaoPet.destroy();
   } finally {
+    env.win.__agyMaomaoPet?.destroy?.();
     env.restore();
   }
 
@@ -919,7 +994,7 @@ test("embedded-pet: clicking (poking) cat displays live 5h & weekly quota + rese
     hitEl.dispatchEvent("pointerdown", { button: 0, pointerId: 12, clientX: 1120, clientY: 610 });
     hitEl.dispatchEvent("pointerup", { pointerId: 12, clientX: 1120, clientY: 610 });
 
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 30));
 
     assert.ok(envFallback.fetchCalls.some((u) => u.includes("/api/maomao/quota")));
     assert.ok(envFallback.fetchCalls.some((u) => u.includes("/api/maomao/telemetry")));
@@ -929,14 +1004,14 @@ test("embedded-pet: clicking (poking) cat displays live 5h & weekly quota + rese
 
     envFallback.win.__agyMaomaoPet.destroy();
   } finally {
+    envFallback.win.__agyMaomaoPet?.destroy?.();
     envFallback.restore();
   }
 });
 
-test("embedded-pet: bubble dynamically adapts across all 4 surface modes (light / dark / glass-light / glass-dark)", () => {
+test("embedded-pet: tracks host surface state cleanly while preserving 100% upstream pastel star-crystal bubble palette", () => {
   const env = createMockDomEnv({ width: 1280, height: 720 });
   try {
-    // 1) Pure light mode by default
     const stLight = runSerialized(installEmbeddedPet, {
       owner: "pet-surface-test",
       showBubbles: true,
@@ -945,40 +1020,29 @@ test("embedded-pet: bubble dynamically adapts across all 4 surface modes (light 
     const shadow = host.shadowRoot;
     const stage = shadow.querySelector(".pet-stage");
     const bubbleEl = shadow.querySelector(".pet-bubble");
-    const css = shadow.querySelector("style").textContent;
 
-    assert.equal(stLight.rev, 5);
+    assert.equal(stLight.rev, 8);
     assert.equal(stLight.surfaceMode, "light");
     assert.equal(stage.getAttribute("data-surface"), "light");
     assert.equal(bubbleEl.getAttribute("data-surface"), "light");
 
-    // Verify stylesheet defines all 4 surface themes with backdrop-filter only on glass modes
-    assert.match(css, /\.pet-bubble\[data-surface="dark"\]/);
-    assert.match(css, /\.pet-bubble\[data-surface="glass-dark"\][\s\S]*backdrop-filter:\s*blur\(18px\)\s*saturate\(155%\)/);
-    assert.match(css, /\.pet-bubble\[data-surface="glass-light"\][\s\S]*backdrop-filter:\s*blur\(18px\)\s*saturate\(155%\)/);
-
-    // 2) Switch host to pure dark (html[data-theme="dark"]) -> real-time sync via themeObserver
+    // Host switches dark + glass -> stage/bubble still record surface telemetry cleanly
     env.docEl.setAttribute("data-theme", "dark");
     env.triggerMutations([{ type: "attributes", target: env.docEl, attributeName: "data-theme" }]);
     assert.equal(env.win.__agyMaomaoPet.status().surfaceMode, "dark");
-    assert.equal(bubbleEl.getAttribute("data-surface"), "dark");
 
-    // 3) Activate dream glass skin (html.agy-dream-active-v2) while dark -> glass-dark
     env.docEl.classList.add("agy-dream-active-v2");
     env.triggerMutations([{ type: "attributes", target: env.docEl, attributeName: "class" }]);
     assert.equal(env.win.__agyMaomaoPet.status().surfaceMode, "glass-dark");
-    assert.equal(bubbleEl.getAttribute("data-surface"), "glass-dark");
 
-    // 4) Switch host to light while dream glass skin stays active -> glass-light
     env.docEl.setAttribute("data-theme", "light");
     env.win.__agyMaomaoPet.triggerQuip("idle");
     assert.equal(env.win.__agyMaomaoPet.status().surfaceMode, "glass-light");
-    assert.equal(bubbleEl.getAttribute("data-surface"), "glass-light");
 
-    // 5) Clean destroy disconnects themeObserver too
     env.win.__agyMaomaoPet.destroy();
     assert.equal(env.observers.every((o) => !o.active), true);
   } finally {
+    env.win.__agyMaomaoPet?.destroy?.();
     env.restore();
   }
 });

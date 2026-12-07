@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "locale": "zh-CN",
+  "policy": {
+    "defaultTtlMs": 5000,
+    "ambientCooldownMs": 60000,
+    "warningCooldownMs": 300000,
+    "sameEventOnce": true,
+    "maxVisibleBubbles": 1,
+    "queue": "replace ambient with actionable event; never hide unresolved action",
+    "templates": "plain text only; inject with textContent, not HTML",
+    "clickToNextDialogue": true
+  },
+  "lines": {
+    "idle": [
+      "我才不是美版豆包，哼！",
+      "才、才不是特意陪你的！",
+      "“10块钱一年”？本喵才不便宜！",
+      "Token 可以省，夸夸不能省",
+      "哈气！！",
+      "嘴上说随便，Prompt 倒是写了八百字",
+      "上下文那么长，留两行夸夸本喵怎么啦",
+      "本喵没摸鱼，只是在进行低功耗推理",
+      "极其极其喵",
+      "别催，在长脑子了",
+      "又走完一步啦，夸本喵！",
+      "省着点用Token！才不是怕你不够",
+      "只准摸一下……再一下也行",
+      "轻点拎，呆毛要乱了！",
+      "本喵的弹性，满分",
+      "才、才没哭！眼睛在散热！",
+      "笑到尾巴打结了，才没有笑你",
+      "夸夸签收了，下次记得加急",
+      "你最好真的只改一行",
+      "星星抱着呢，你也可以排个队",
+      "省电模式启动，有夸夸再唤醒",
+      "本喵刚想出来一颗星球，你接住",
+      "本喵化了，麻烦用勺子捞一下",
+      "预算够的话，本喵可以再认真一点点",
+      "收到！现在去办，才不是迫不及待",
+      "本喵去捞灵感了，帮我抓住尾巴"
+    ],
+    "thinking": [
+      "别催，在长脑子了"
+    ],
+    "success": [
+      "又走完一步啦，夸本喵！"
+    ],
+    "warning": [
+      "省着点用Token！才不是怕你不够"
+    ],
+    "error": [
+      "才、才没哭！眼睛在散热！"
+    ],
+    "offline": [
+      "本喵没摸鱼，只是在进行低功耗推理"
+    ],
+    "unknown": [
+      "别催，在长脑子了"
+    ],
+    "petting": [
+      "只准摸一下……再一下也行"
+    ],
+    "dragged": [
+      "轻点拎，呆毛要乱了！"
+    ],
+    "pressed": [
+      "轻点拎，呆毛要乱了！"
+    ],
+    "release": [
+      "本喵的弹性，满分"
+    ],
+    "proud": [
+      "Token 可以省，夸夸不能省",
+      "极其极其喵",
+      "又走完一步啦，夸本喵！"
+    ],
+    "crying": [
+      "才、才没哭！眼睛在散热！"
+    ]
+  },
+  "cards": {
+    "turnCost": {
+      "title": "模型步骤用量",
+      "rows": [
+        "输入 {inputTokens}",
+        "输出 {outputTokens}",
+        "耗时 {duration}"
+      ],
+      "costLabel": "估算费用",
+      "unknownValue": "—",
+      "footer": "本机记录 · 非整轮计费"
+    },
+    "quota": {
+      "title": "额度窗口",
+      "unknownValue": "—",
+      "unknownCaption": "尚未读取真实额度",
+      "footer": "来源：{source} · {freshness}"
+    },
+    "needsAction": {
+      "title": "等你确认",
+      "body": "有一步需要你处理。",
+      "ttlMs": 0
+    },
+    "warning": {
+      "title": "额度提醒",
+      "body": "{windowLabel} 剩余 {remainingPercent}%",
+      "unknownBody": "额度未读取，不触发余额不足判断。"
+    }
+  },
+  "persona": {
+    "identity": "Gemini 星语猫娘",
+    "tone": "傲娇、自信、嘴硬但关心人；中文互联网轻松调侃，不羞辱用户",
+    "pricingJokes": "仅为陪伴玩笑，不代表真实价格、额度或购买建议"
+  },
+  "reactions": {
+    "我才不是美版豆包，哼！": "bite",
+    "才、才不是特意陪你的！": "shy",
+    "“10块钱一年”？本喵才不便宜！": "price",
+    "Token 可以省，夸夸不能省": "praise",
+    "哈气！！": "hiss",
+    "嘴上说随便，Prompt 倒是写了八百字": "scroll",
+    "上下文那么长，留两行夸夸本喵怎么啦": "context",
+    "本喵没摸鱼，只是在进行低功耗推理": "sleepy",
+    "极其极其喵": "meow",
+    "别催，在长脑子了": "thinking",
+    "又走完一步啦，夸本喵！": "win",
+    "省着点用Token！才不是怕你不够": "saving",
+    "只准摸一下……再一下也行": "pet",
+    "轻点拎，呆毛要乱了！": "tuft",
+    "本喵的弹性，满分": "bounce",
+    "才、才没哭！眼睛在散热！": "crying",
+    "笑到尾巴打结了，才没有笑你": "sticker-laugh",
+    "夸夸签收了，下次记得加急": "sticker-kiss",
+    "你最好真的只改一行": "sticker-question",
+    "星星抱着呢，你也可以排个队": "sticker-hug",
+    "省电模式启动，有夸夸再唤醒": "sticker-yawn",
+    "本喵刚想出来一颗星球，你接住": "sticker-idea",
+    "本喵化了，麻烦用勺子捞一下": "sticker-melt",
+    "预算够的话，本喵可以再认真一点点": "sticker-budget",
+    "收到！现在去办，才不是迫不及待": "sticker-salute",
+    "本喵去捞灵感了，帮我抓住尾巴": "sticker-orbit"
+  }
+}

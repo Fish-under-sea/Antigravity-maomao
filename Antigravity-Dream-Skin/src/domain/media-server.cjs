@@ -23,6 +23,8 @@ const SUPPORTED_VIDEO_EXTS = new Set([".mp4", ".webm"]);
 
 const ASSET_EXTS_BY_KIND = {
   pet: new Set([".png", ".webp", ".gif", ".svg"]),
+  effects: new Set([".png", ".webp", ".gif", ".svg"]),
+  stickers: new Set([".png", ".webp", ".gif", ".svg"]),
   audio: new Set([".wav", ".mp3", ".ogg"]),
   dialogue: new Set([".json"]),
 };

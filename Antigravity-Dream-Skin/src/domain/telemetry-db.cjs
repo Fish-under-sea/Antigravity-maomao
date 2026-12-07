@@ -411,10 +411,30 @@ function decodeTrajectoryMetaBlob(bytes) {
   }
 }
 
+function queryAllRows(db, sql, ...params) {
+  const stmt = db.prepare(sql);
+  // Node 24 node:sqlite 批量返回对象行时存在 v8::Object::New 原生崩溃风险，强制数组模式规避并降低 GC 压力
+  if (typeof stmt.setReturnArrays === 'function') {
+    stmt.setReturnArrays(true);
+    return stmt.all(...params);
+  }
+  return stmt.all(...params).map((r) => (Array.isArray(r) ? r : Object.values(r)));
+}
+
+function queryOneRow(db, sql, ...params) {
+  const stmt = db.prepare(sql);
+  if (typeof stmt.setReturnArrays === 'function') {
+    stmt.setReturnArrays(true);
+    return stmt.get(...params) || null;
+  }
+  const row = stmt.get(...params);
+  return row ? (Array.isArray(row) ? row : Object.values(row)) : null;
+}
+
 function openReadOnlyDb(dbPath, busyMs = 1000) {
   const db = new DatabaseSync(dbPath, { readOnly: true });
   db.exec(`PRAGMA query_only=ON; PRAGMA busy_timeout=${busyMs};`);
-  const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name));
+  const tables = new Set(queryAllRows(db, "SELECT name FROM sqlite_master WHERE type='table'").map((r) => r[0]));
   return { db, tables };
 }
 
@@ -439,8 +459,8 @@ function readDatabase(appDataDir, conversationId, { cache = true } = {}) {
 
     const generations = [];
     if (tables.has('gen_metadata')) {
-      for (const row of db.prepare('SELECT idx, data FROM gen_metadata ORDER BY idx').all()) {
-        try { generations.push({ index: row.idx, ...decodeGeneration(row.data) }); } catch {}
+      for (const row of queryAllRows(db, 'SELECT idx, data FROM gen_metadata ORDER BY idx')) {
+        try { generations.push({ index: row[0], ...decodeGeneration(row[1]) }); } catch {}
       }
     }
 
@@ -449,25 +469,32 @@ function readDatabase(appDataDir, conversationId, { cache = true } = {}) {
     let userInputCount = 0, stepCount = 0, firstStepType = null, latestCompletedCpIdx = -1, hasPayload = false;
 
     if (tables.has('steps')) {
-      const cols = db.prepare('PRAGMA table_info(steps)').all().map((c) => c.name);
+      const cols = queryAllRows(db, 'PRAGMA table_info(steps)').map((c) => c[1]);
       const hasStepType = cols.includes('step_type');
       const hasStatus = cols.includes('status');
       hasPayload = cols.includes('step_payload');
       const hasMetadata = cols.includes('metadata');
-      const selectCols = ['idx', hasStepType && 'step_type', hasStatus && 'status', hasMetadata && 'metadata'].filter(Boolean);
+      const selectCols = ['idx'];
+      const iStepType = hasStepType ? selectCols.push('step_type') - 1 : -1;
+      const iStatus = hasStatus ? selectCols.push('status') - 1 : -1;
+      const iMeta = hasMetadata ? selectCols.push('metadata') - 1 : -1;
 
-      for (const row of db.prepare(`SELECT ${selectCols.join(', ')} FROM steps ORDER BY idx`).all()) {
+      for (const row of queryAllRows(db, `SELECT ${selectCols.join(', ')} FROM steps ORDER BY idx`)) {
         stepCount++;
-        if (firstStepType === null && hasStepType) firstStepType = row.step_type;
-        if (hasStepType && row.step_type === 14) userInputCount++;
-        if (hasStepType && row.step_type === 23) {
-          checkpointSteps.push(row.idx);
-          if (!hasStatus || row.status === 3) latestCompletedCpIdx = row.idx;
+        const rowIdx = row[0];
+        const rowStepType = iStepType >= 0 ? row[iStepType] : null;
+        const rowStatus = iStatus >= 0 ? row[iStatus] : null;
+        const rowMeta = iMeta >= 0 ? row[iMeta] : null;
+        if (firstStepType === null && hasStepType) firstStepType = rowStepType;
+        if (hasStepType && rowStepType === 14) userInputCount++;
+        if (hasStepType && rowStepType === 23) {
+          checkpointSteps.push(rowIdx);
+          if (!hasStatus || rowStatus === 3) latestCompletedCpIdx = rowIdx;
         }
-        if (hasMetadata && row.metadata) {
+        if (hasMetadata && rowMeta) {
           try {
-            const f = fields(row.metadata);
-            times.set(row.idx, {
+            const f = fields(rowMeta);
+            times.set(rowIdx, {
               createdMs: milliseconds(first(f, 1)),
               viewableMs: milliseconds(first(f, 6)),
               finishedMs: milliseconds(first(f, 7)),
@@ -484,8 +511,8 @@ function readDatabase(appDataDir, conversationId, { cache = true } = {}) {
       let summaryTokens = 0;
       if (hasPayload) {
         try {
-          const cpRow = db.prepare('SELECT step_payload FROM steps WHERE idx = ?').get(latestCompletedCpIdx);
-          summaryTokens = decodeCheckpointTokens(cpRow && cpRow.step_payload);
+          const cpRow = queryOneRow(db, 'SELECT step_payload FROM steps WHERE idx = ?', latestCompletedCpIdx);
+          summaryTokens = decodeCheckpointTokens(cpRow && cpRow[0]);
         } catch {}
       }
       latestCheckpoint = { stepIndex: latestCompletedCpIdx, summaryTokens };
@@ -494,16 +521,16 @@ function readDatabase(appDataDir, conversationId, { cache = true } = {}) {
     let trajectoryMeta = { parentConversationId: '', rootConversationId: '', nestingDepth: 0, createdAtMs: null, workspaceUri: '' };
     if (tables.has('trajectory_metadata_blob')) {
       try {
-        const blobRow = db.prepare('SELECT data FROM trajectory_metadata_blob LIMIT 1').get();
-        if (blobRow && blobRow.data) trajectoryMeta = decodeTrajectoryMetaBlob(blobRow.data);
+        const blobRow = queryOneRow(db, 'SELECT data FROM trajectory_metadata_blob LIMIT 1');
+        if (blobRow && blobRow[0]) trajectoryMeta = decodeTrajectoryMetaBlob(blobRow[0]);
       } catch {}
     }
 
     let parentReferenceCount = 0;
     if (tables.has('parent_references')) {
       try {
-        const cntRow = db.prepare('SELECT COUNT(*) AS c FROM parent_references').get();
-        parentReferenceCount = Number(cntRow && cntRow.c) || 0;
+        const cntRow = queryOneRow(db, 'SELECT COUNT(*) FROM parent_references');
+        parentReferenceCount = Number(cntRow && cntRow[0]) || 0;
       } catch {}
     }
 
@@ -537,11 +564,11 @@ function readDatabaseEventsLite(dir, conversationId, precomputedStamp = '') {
 
     const generations = [];
     const neededSteps = new Set();
-    for (const row of db.prepare('SELECT idx, data FROM gen_metadata ORDER BY idx').all()) {
+    for (const row of queryAllRows(db, 'SELECT idx, data FROM gen_metadata ORDER BY idx')) {
       try {
-        const g = decodeGeneration(row.data, { includeContext: false });
+        const g = decodeGeneration(row[1], { includeContext: false });
         if (g.modelName || g.error || g.outputTokens) {
-          generations.push({ index: row.idx, ...g });
+          generations.push({ index: row[0], ...g });
           for (const si of g.stepIndices) neededSteps.add(si);
         }
       } catch {}
@@ -550,16 +577,16 @@ function readDatabaseEventsLite(dir, conversationId, precomputedStamp = '') {
 
     const times = new Map();
     if (tables.has('steps') && neededSteps.size > 0) {
-      const cols = db.prepare('PRAGMA table_info(steps)').all().map((c) => c.name);
+      const cols = queryAllRows(db, 'PRAGMA table_info(steps)').map((c) => c[1]);
       if (cols.includes('metadata')) {
         const idxArr = [...neededSteps].filter((n) => Number.isInteger(n) && n >= 0);
         // 使用主键索引分块 IN 查询，避免全表扫描数千行无关 steps
         for (let i = 0; i < idxArr.length; i += 400) {
           const chunk = idxArr.slice(i, i + 400);
-          for (const row of db.prepare(`SELECT idx, metadata FROM steps WHERE idx IN (${chunk.join(',')}) AND metadata IS NOT NULL`).all()) {
+          for (const row of queryAllRows(db, `SELECT idx, metadata FROM steps WHERE idx IN (${chunk.join(',')}) AND metadata IS NOT NULL`)) {
             try {
-              const f = fields(row.metadata);
-              times.set(row.idx, {
+              const f = fields(row[1]);
+              times.set(row[0], {
                 createdMs: milliseconds(first(f, 1)),
                 finishedMs: milliseconds(first(f, 7)),
                 completedMs: milliseconds(first(f, 8)),
@@ -596,9 +623,9 @@ function readTrajectoryIndexEntry(conversationsDir, id, preInfo = null) {
       db = opened.db;
       const { tables } = opened;
       if (tables.has('trajectory_metadata_blob')) {
-        const blobRow = db.prepare('SELECT data FROM trajectory_metadata_blob LIMIT 1').get();
-        if (blobRow && blobRow.data) {
-          const parsed = decodeTrajectoryMetaBlob(blobRow.data);
+        const blobRow = queryOneRow(db, 'SELECT data FROM trajectory_metadata_blob LIMIT 1');
+        if (blobRow && blobRow[0]) {
+          const parsed = decodeTrajectoryMetaBlob(blobRow[0]);
           parentConversationId = parsed.parentConversationId;
           rootConversationId = parsed.rootConversationId;
           nestingDepth = parsed.nestingDepth;
@@ -606,12 +633,12 @@ function readTrajectoryIndexEntry(conversationsDir, id, preInfo = null) {
         }
       }
       if (tables.has('parent_references')) {
-        const cntRow = db.prepare('SELECT COUNT(*) AS c FROM parent_references').get();
-        parentReferenceCount = Number(cntRow && cntRow.c) || 0;
+        const cntRow = queryOneRow(db, 'SELECT COUNT(*) FROM parent_references');
+        parentReferenceCount = Number(cntRow && cntRow[0]) || 0;
       }
       if (tables.has('steps')) {
-        const scRow = db.prepare('SELECT COUNT(*) AS c FROM steps').get();
-        stepCount = Number(scRow && scRow.c) || 0;
+        const scRow = queryOneRow(db, 'SELECT COUNT(*) FROM steps');
+        stepCount = Number(scRow && scRow[0]) || 0;
       }
     } catch {} finally {
       try { db?.close(); } catch {}
@@ -1043,11 +1070,26 @@ function summarizeSingleSession(conversationId, database, tSum) {
 
   const ctxSnap = contextSnapshot(latestGen, tSum.latestInput + tSum.latestCache, (database && database.latestCheckpoint) || null);
   const multiModel = modelContexts(gens, (database && database.checkpointSteps) || [], ctxSnap);
+  const latestReq = requests.length ? requests[requests.length - 1] : null;
+  const stepInput = latestReq ? (latestReq.inputTokens || 0) : (latestGen ? (latestGen.inputTokens || 0) : (tSum.latestInput || 0));
+  const stepCache = latestReq ? (latestReq.cacheReadTokens || 0) : (latestGen ? (latestGen.cacheReadTokens || 0) : (tSum.latestCache || 0));
+  const stepOutput = latestReq ? (latestReq.outputTokens || 0) : (latestGen ? (latestGen.outputTokens || 0) : 0);
+  const stepTotal = stepInput + stepCache + stepOutput;
+  const latestStep = (stepTotal > 0 || ctxSnap.usedTokens > 0)
+    ? {
+        model: (latestReq && latestReq.model) || model || '',
+        timestampMs: latestReq && Number.isFinite(latestReq.timestampMs) ? latestReq.timestampMs : null,
+        tokens: { input: stepInput, cache: stepCache, output: stepOutput, total: stepTotal },
+        contextUsed: stepInput + stepCache > 0 ? stepInput + stepCache : (ctxSnap.usedTokens || 0),
+        contextLimit: ctxSnap.maxTokens || (/gemini|orchestrator/i.test((latestReq && latestReq.model) || model || '') ? 1048576 : null),
+      }
+    : null;
 
   return {
     conversationId, model, role, tps, latestTps, ttftSeconds, rounds,
     totalTokens, inputTokens, cacheReadTokens, outputTokens, cacheHitPercent,
     costUsd: pricedCount > 0 ? Number(costSum.toFixed(6)) : (requests.length === 0 ? 0 : null),
+    latestStep,
     context: {
       usedTokens: ctxSnap.usedTokens, maxTokens: ctxSnap.maxTokens, usedPercent: ctxSnap.usedPercent,
       categories: ctxSnap.categories, compactions: multiModel.compactions,
@@ -1393,8 +1435,20 @@ function getUsageDashboard(appDataDir, opts = {}) {
     if (Number.isFinite(r.timestampMs)) {
       const dateKey = formatLocalDateKey(r.timestampMs);
       let day = daysMap.get(dateKey);
-      if (!day) { day = { date: dateKey, requests: 0, tokens: 0 }; daysMap.set(dateKey, day); }
-      day.requests++; day.tokens += tokTotal;
+      if (!day) {
+        day = {
+          date: dateKey, requests: 0, tokens: 0,
+          inputTokens: 0, cacheReadTokens: 0, outputTokens: 0,
+          _convs: new Set(),
+        };
+        daysMap.set(dateKey, day);
+      }
+      day.requests++;
+      day.tokens += tokTotal;
+      day.inputTokens += inTok;
+      day.cacheReadTokens += cacheTok;
+      day.outputTokens += outTok;
+      if (r.conversationId) day._convs.add(r.conversationId);
     }
 
     const { id: modelId } = modelIdentity(r.model);
@@ -1414,7 +1468,18 @@ function getUsageDashboard(appDataDir, opts = {}) {
   }
 
   const totalIn = totalInput + totalCache;
-  const days = [...daysMap.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const days = [...daysMap.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((d) => ({
+      date: d.date,
+      requests: d.requests,
+      tokens: d.tokens,
+      inputTokens: d.inputTokens,
+      cacheReadTokens: d.cacheReadTokens,
+      outputTokens: d.outputTokens,
+      newAndOutputTokens: d.inputTokens + d.outputTokens,
+      conversations: d._convs.size,
+    }));
   const models = [...modelsMap.values()]
     .map((m) => {
       const mIn = m.inputTokens + m.cacheReadTokens;
@@ -1464,6 +1529,127 @@ function getUsageDashboard(appDataDir, opts = {}) {
 
   if (resultCacheKey) lruSet(dashboardResultCache, resultCacheKey, { sourceAt: rawEntry.at, value: result }, DASHBOARD_RESULT_CACHE_MAX);
   return result;
+}
+
+function getPetUsageSummary(appDataDir, opts = {}) {
+  const dir = resolveAppDataDir(appDataDir);
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  const dash = getUsageDashboard(dir, {
+    range: '30d',
+    now,
+    force: opts.force === true,
+    includeRequests: false,
+    includeAnomalies: false,
+    recentCallsLimit: 1,
+  });
+
+  const dayByDate = new Map();
+  for (const d of dash.days || []) {
+    if (d && d.date) dayByDate.set(d.date, d);
+  }
+
+  const todayDate = new Date(now);
+  todayDate.setHours(0, 0, 0, 0);
+  const todayKey = formatLocalDateKey(+todayDate);
+  const last15Days = [];
+  let last15TotalTokens = 0;
+  let last15MaxTokens = 0;
+
+  for (let i = 14; i >= 0; i--) {
+    const dt = new Date(+todayDate);
+    dt.setDate(dt.getDate() - i);
+    const key = formatLocalDateKey(+dt);
+    const shortLabel = `${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const hit = dayByDate.get(key);
+    const totalTokens = hit ? Number(hit.tokens) || 0 : 0;
+    const cacheRead = hit ? Number(hit.cacheReadTokens) || 0 : 0;
+    const newAndOutputTokens = hit
+      ? Number(hit.newAndOutputTokens ?? ((Number(hit.inputTokens) || 0) + (Number(hit.outputTokens) || 0))) || 0
+      : 0;
+    const steps = hit ? Number(hit.requests) || 0 : 0;
+    const conversations = hit ? Number(hit.conversations) || 0 : 0;
+    last15TotalTokens += totalTokens;
+    if (totalTokens > last15MaxTokens) last15MaxTokens = totalTokens;
+    last15Days.push({
+      date: key,
+      shortLabel,
+      isToday: key === todayKey,
+      totalTokens,
+      newAndOutputTokens,
+      cacheRead,
+      steps,
+      conversations,
+    });
+  }
+
+  const todayBucket = dayByDate.get(todayKey);
+  const todayTokens = {
+    prompt: todayBucket ? Number(todayBucket.inputTokens) || 0 : 0,
+    cache: todayBucket ? Number(todayBucket.cacheReadTokens) || 0 : 0,
+    output: todayBucket ? Number(todayBucket.outputTokens) || 0 : 0,
+    total: todayBucket ? Number(todayBucket.tokens) || 0 : 0,
+  };
+  const todaySteps = todayBucket ? Number(todayBucket.requests) || 0 : 0;
+
+  // 优先与底栏 512K 试管共用同一当前活跃会话的真实上下文（含压缩估算与真实 maxTokens），杜绝被后台子代理或写死 1M 上限污染
+  const convId = typeof opts.conversationId === 'string' && opts.conversationId.trim() ? opts.conversationId.trim() : undefined;
+  const strict = Boolean(opts.strict);
+  let latest = null;
+  if (convId || !strict) {
+    const convTel = getConversationTelemetry(dir, convId, { strict });
+    if (convTel && (convTel.latestStep || (convTel.context && convTel.context.usedTokens > 0))) {
+      const st = convTel.latestStep || null;
+      const ctxUsed = convTel.context && Number.isFinite(convTel.context.usedTokens) && convTel.context.usedTokens > 0
+        ? convTel.context.usedTokens
+        : (st ? st.contextUsed : 0);
+      const ctxLimit = (convTel.context && Number.isFinite(convTel.context.maxTokens) && convTel.context.maxTokens > 0)
+        ? convTel.context.maxTokens
+        : (st && st.contextLimit ? st.contextLimit : null);
+      const usedPct = (convTel.context && typeof convTel.context.usedPercent === 'number' && Number.isFinite(convTel.context.usedPercent))
+        ? convTel.context.usedPercent
+        : (ctxLimit && ctxUsed !== null ? Number(Math.min(100, (100 * ctxUsed) / ctxLimit).toFixed(1)) : null);
+      latest = {
+        conversationId: convTel.conversationId || '',
+        model: (st && st.model) || convTel.model || '',
+        timestampMs: st ? st.timestampMs : null,
+        tokens: st ? st.tokens : { input: 0, cache: 0, output: 0, total: ctxUsed },
+        contextUsed: ctxUsed,
+        contextLimit: ctxLimit,
+        usedPercent: usedPct,
+        compactedPending: Boolean(convTel.context && convTel.context.compactedPending),
+      };
+    }
+  }
+  if (!latest && !strict) {
+    const latestCall = Array.isArray(dash.recentCalls) && dash.recentCalls.length ? dash.recentCalls[0] : null;
+    if (latestCall) {
+      const inp = Number(latestCall.inputTokens) || 0;
+      const cac = Number(latestCall.cacheReadTokens) || 0;
+      const out = Number(latestCall.outputTokens) || 0;
+      latest = {
+        conversationId: latestCall.conversationId || '',
+        model: latestCall.model || '',
+        timestampMs: latestCall.timestampMs ?? null,
+        tokens: { input: inp, cache: cac, output: out, total: inp + cac + out },
+        contextUsed: inp + cac,
+        contextLimit: /gemini|orchestrator/i.test(latestCall.model || '') ? 512000 : null,
+        usedPercent: null,
+        compactedPending: false,
+      };
+    }
+  }
+
+  return {
+    todayTokens,
+    todaySteps,
+    latest,
+    activity: {
+      last15Days,
+      last15TotalTokens,
+      last15MaxTokens,
+    },
+    updatedAtMs: dash.updatedAtMs || Date.now(),
+  };
 }
 
 // ---------------- 全文对话检索 ----------------
@@ -1673,6 +1859,7 @@ module.exports = {
   requestEvents,
   getConversationTelemetry,
   getUsageDashboard,
+  getPetUsageSummary,
   searchTranscripts,
   getTrajectoryCacheStats,
   shortModelName,

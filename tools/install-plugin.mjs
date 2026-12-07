@@ -139,16 +139,32 @@ export function installStarSuitePlugin(options = {}) {
     );
   }
 
-  // Bundle built-in Cat Pet static assets (preferring optimized 512x428 runtime frames)
+  // Bundle built-in Cat Pet static assets (preferring optimized 512x428 runtime frames & 512px stickers)
   const optimizedPetFramesSrc = path.join(skinSrcDir, "assets", "cat-pet", "frames");
   const legacyPetFramesSrc = path.join(widgetSrcDir, "assets", "character-packs", "gemini-star-v1", "frames");
   const petFramesSrc = fs.existsSync(optimizedPetFramesSrc) ? optimizedPetFramesSrc : legacyPetFramesSrc;
-  const activePetFrames = new Set(["idle.png", "blink.png", "proud-v3.png", "sad-v3.png"]);
+  const activePetFrames = new Set(["idle.png", "blink.png", "proud-v3.png", "sad-v3.png", "bite-soft.png", "hiss-soft.png"]);
   for (const name of collectDirFiles(petFramesSrc, new Set([".png", ".webp", ".gif", ".svg"]))) {
     if (petFramesSrc === legacyPetFramesSrc && !activePetFrames.has(name)) continue;
     addCopy(
       path.join(petFramesSrc, name),
       path.join(stagedRuntimeRoot, "Antigravity-Dream-Skin", "assets", "cat-pet", "frames", name)
+    );
+  }
+
+  const petEffectsSrc = path.join(skinSrcDir, "assets", "cat-pet", "effects");
+  for (const name of collectDirFiles(petEffectsSrc, new Set([".png", ".webp", ".gif", ".svg"]))) {
+    addCopy(
+      path.join(petEffectsSrc, name),
+      path.join(stagedRuntimeRoot, "Antigravity-Dream-Skin", "assets", "cat-pet", "effects", name)
+    );
+  }
+
+  const petStickersSrc = path.join(skinSrcDir, "assets", "cat-pet", "stickers");
+  for (const name of collectDirFiles(petStickersSrc, new Set([".png", ".webp", ".gif", ".svg"]))) {
+    addCopy(
+      path.join(petStickersSrc, name),
+      path.join(stagedRuntimeRoot, "Antigravity-Dream-Skin", "assets", "cat-pet", "stickers", name)
     );
   }
 
@@ -160,7 +176,9 @@ export function installStarSuitePlugin(options = {}) {
     );
   }
 
-  const petDialogueSrc = path.join(widgetSrcDir, "assets", "dialogue", "zh-CN.json");
+  const optimizedDialogueSrc = path.join(skinSrcDir, "assets", "cat-pet", "dialogue", "zh-CN.json");
+  const legacyDialogueSrc = path.join(widgetSrcDir, "assets", "dialogue", "zh-CN.json");
+  const petDialogueSrc = fs.existsSync(optimizedDialogueSrc) ? optimizedDialogueSrc : legacyDialogueSrc;
   if (fs.existsSync(petDialogueSrc)) {
     addCopy(
       petDialogueSrc,

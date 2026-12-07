@@ -48,15 +48,21 @@ function tryRequire(filePath) {
 
 export function resolveCatPetAssetDirs(root, skinRoot) {
   const stagedFrames = path.join(skinRoot, "assets", "cat-pet", "frames");
+  const stagedEffects = path.join(skinRoot, "assets", "cat-pet", "effects");
+  const stagedStickers = path.join(skinRoot, "assets", "cat-pet", "stickers");
   const stagedAudio = path.join(skinRoot, "assets", "cat-pet", "audio");
   const stagedDialogue = path.join(skinRoot, "assets", "cat-pet", "dialogue");
 
   const repoFrames = path.join(root, "Antigravity-Cat-Widget", "assets", "character-packs", "gemini-star-v1", "frames");
+  const repoEffects = path.join(root, "Antigravity-Cat-Widget", "assets", "ui", "effects");
+  const repoStickers = path.join(root, "Antigravity-Cat-Widget", "assets", "ui", "sticker-reactions");
   const repoAudio = path.join(root, "Antigravity-Cat-Widget", "assets", "audio", "codex-maid-widget", "files");
   const repoDialogue = path.join(root, "Antigravity-Cat-Widget", "assets", "dialogue");
 
   return {
     pet: fs.existsSync(stagedFrames) ? stagedFrames : repoFrames,
+    effects: fs.existsSync(stagedEffects) ? stagedEffects : repoEffects,
+    stickers: fs.existsSync(stagedStickers) ? stagedStickers : repoStickers,
     audio: fs.existsSync(stagedAudio) ? stagedAudio : repoAudio,
     dialogue: fs.existsSync(stagedDialogue) ? stagedDialogue : repoDialogue,
   };
