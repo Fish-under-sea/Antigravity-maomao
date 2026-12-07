@@ -340,7 +340,7 @@ export async function createStarSuiteService(options = {}) {
   const readQuotaCached = async (force = false) => {
     if (!quotaBridge?.readQuotaSnapshot) return null;
     const now = Date.now();
-    if (!force && cachedQuota.value && now - cachedQuota.at < 45000) {
+    if (!force && cachedQuota.value && now - cachedQuota.at < 15000) {
       return cachedQuota.value;
     }
     try {
@@ -477,10 +477,19 @@ export async function createStarSuiteService(options = {}) {
     return { picked: true, filePath: pickedPath, state };
   };
 
-  const refresh = async () => {
+  const refresh = async (opts = {}) => {
     syncAllowedMedia();
-    await controller.tick();
-    return snapshot();
+    cachedQuota = { value: null, at: 0 };
+    if (telemetryDb?.clearTelemetryCaches) {
+      try { telemetryDb.clearTelemetryCaches(); } catch {}
+    }
+    const force = opts && opts.force !== false;
+    if (force && typeof controller.forceReload === "function") {
+      await controller.forceReload();
+    } else {
+      await controller.tick();
+    }
+    return { ...snapshot(), reloaded: force };
   };
 
   const handleWidgetAction = async (action, value) => {
@@ -584,6 +593,25 @@ export async function createStarSuiteService(options = {}) {
             fileCount: cacheStats.fileCount,
           }
         : null,
+      quota,
+    };
+  };
+
+  const getPetSummary = async (params = {}) => {
+    if (!telemetryDb?.getPetUsageSummary) {
+      return { ok: false, error: "遥测模块未加载" };
+    }
+    const convId = typeof params.conversationId === "string" && params.conversationId.trim() ? params.conversationId.trim() : undefined;
+    const strict = params.strict === "1" || params.strict === true;
+    const summary = telemetryDb.getPetUsageSummary(appDataDir, {
+      force: params.force === "1" || params.force === true,
+      conversationId: convId,
+      strict,
+    });
+    const quota = params.includeQuota === "0" ? null : await readQuotaCached(params.force === "1" || params.force === true);
+    return {
+      ok: true,
+      ...summary,
       quota,
     };
   };
@@ -869,6 +897,18 @@ export async function createStarSuiteService(options = {}) {
 
   const reloadI18nNow = async (body = {}) => {
     const syncRemote = Boolean(body.syncRemote);
+    const i18nMode = settings.get("features")?.i18n?.mode || "auto";
+    if (i18nMode === "off") {
+      return {
+        ok: false,
+        reason: "i18n_off",
+        error: "全界面汉化当前处于「关闭」状态，请先切至「自动避让」或「强制开启」",
+        syncRemote,
+        remoteSynced: false,
+        overrideCount: Object.keys(currentI18nOverrideDict || {}).length,
+        state: snapshot(),
+      };
+    }
     let remoteSynced = false;
     let syncMessage = "";
     if (syncRemote && pluginUpdater?.syncRemoteI18nDict) {
@@ -890,11 +930,12 @@ export async function createStarSuiteService(options = {}) {
         currentI18nOverrideDict = extractDictMap(pluginUpdater.loadI18nOverrideDict(i18nOverrideFile));
       } catch {}
     }
+    const forceReinject = body.forceReinject !== false;
     const reloadRes =
       typeof controller.reloadI18n === "function"
         ? await controller.reloadI18n({
             extraDict: currentI18nOverrideDict,
-            forceReinject: Boolean(body.forceReinject),
+            forceReinject,
           })
         : { ok: false, error: "宿主控制器不支持汉化重载" };
     return {
@@ -912,6 +953,7 @@ export async function createStarSuiteService(options = {}) {
     ["GET:/api/maomao/telemetry", async (p) => ({ status: 200, data: await getTelemetry(p) })],
     ["GET:/api/maomao/quota", async (p) => ({ status: 200, data: (await readQuotaCached(p.force === "1")) || { groups: [] } })],
     ["GET:/api/maomao/usage", async (p) => ({ status: 200, data: await getUsage(p) })],
+    ["GET:/api/maomao/pet-summary", async (p) => ({ status: 200, data: await getPetSummary(p) })],
     ["GET:/api/maomao/search", async (p) => ({ status: 200, data: await searchHistory(p) })],
     ["GET:/api/maomao/git-diff", async (p) => ({ status: 200, data: await getGitDiff(p) })],
     ["POST:/api/maomao/file-action", async (p) => ({ status: 200, data: await handleFileAction(p) })],
@@ -1029,11 +1071,17 @@ export async function createStarSuiteService(options = {}) {
     const escaped = exePath.replace(/'/g, "''");
     const psScript = [
       "Start-Sleep -Milliseconds 350",
-      "$procs = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }",
-      "foreach ($p in $procs) { try { $p.CloseMainWindow() | Out-Null } catch {} }",
-      "$deadline = (Get-Date).AddSeconds(6)",
-      "while ((Get-Date) -lt $deadline) { if (-not (Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })) { break }; Start-Sleep -Milliseconds 250 }",
-      "Start-Sleep -Milliseconds 300",
+      "$mainProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })",
+      "$mainPids = @($mainProcs | ForEach-Object { $_.Id })",
+      "foreach ($p in $mainProcs) { try { $p.CloseMainWindow() | Out-Null } catch {} }",
+      "$deadline = (Get-Date).AddSeconds(9)",
+      "while ((Get-Date) -lt $deadline) {",
+      "  $alive = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -or ($mainPids -contains $_.Id) })",
+      "  if ($alive.Count -eq 0) { break }",
+      "  Start-Sleep -Milliseconds 250",
+      "}",
+      "# 等待 Electron 单实例锁完全释放后再拉起新调试窗口",
+      "Start-Sleep -Milliseconds 1200",
       `Start-Process -FilePath '${escaped}' -ArgumentList '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0'`,
     ].join("; ");
     const encoded = Buffer.from(psScript, "utf16le").toString("base64");
@@ -1174,7 +1222,7 @@ function buildRouteHandlers(service) {
       {
         method: "POST",
         path: "/api/refresh",
-        handle: async () => ({ status: 200, data: await service.refresh() }),
+        handle: async (body) => ({ status: 200, data: await service.refresh(body) }),
       },
       {
         method: "POST",

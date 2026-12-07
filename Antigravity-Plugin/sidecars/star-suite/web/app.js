@@ -31,7 +31,7 @@
   const FONT_ROLES = [["main", "正文"], ["secondary", "次要文字"], ["muted", "弱化说明"], ["faint", "极小说明"]];
 
   const IDS = [
-    "errorBanner", "toastBanner", "cdpWarnBanner", "btnRelaunchHost", "btnRelaunchHostEnh",
+    "errorBanner", "toastBanner", "cdpWarnBanner", "btnRelaunchHost", "btnRelaunchHostEnh", "btnForceReloadAll",
     "hostDot", "hostStatusLabel", "hostStatusDetail", "petDot", "petStatusLabel",
     "pluginVersionPill", "pluginVersionText", "updateBadgeDot", "activeModulesSummary",
     "btnExportConfig", "btnImportConfig", "inputImportConfig", "chkSkinEnabled", "btnRefresh",
@@ -39,10 +39,12 @@
     "recentWrap", "recentList", "videoControls", "chkVideoMuted", "chkVideoSmoothMode", "btnVideoPause",
     "selPlaybackRate", "previewStage", "previewImg", "previewVideo", "previewScrim",
     "rngOpacity", "valOpacity", "rngZoom", "valZoom", "rngScrim", "valScrim", "btnResetCamera",
-    "glassColorPick", "glassRegionList", "rngGlassVeil", "valGlassVeil", "rngGlassRadius", "valGlassRadius",
-    "rngChatWidth", "valChatWidth", "fontAccentPick", "fontRoleList",
+    "glassColorPick", "glassRegionList", "rngGlassRadius", "valGlassRadius",
+    "rngChatWidth", "valChatWidth", "fontAccentPick", "fontRoleList", "beamPaletteRow",
     "usageSummarySub", "kpiTotalTokens", "kpiCacheHit", "kpiRequests", "kpiCacheSize", "btnRefreshUsage",
-    "embeddedPetBadge", "btnPokePet", "rngPetScale", "valPetScale", "rngPetOpacity", "valPetOpacity",
+    "telemetrySubOpts", "vialStyleRow", "effortSubOpts", "i18nSubOpts",
+    "embeddedPetBadge", "petPokeRow", "petConfigCard", "petInteractCard", "petSnapRow", "petSnapHint", "petSoundDetails",
+    "btnPokePet", "rngPetScale", "valPetScale", "rngPetOpacity", "valPetOpacity",
     "selPetSoundPack", "rngPetVolume", "valPetVolume",
     "thoughtConfigWrap", "thoughtOpenaiFields", "inputThoughtEndpoint", "inputThoughtModel", "inputThoughtApiKey",
     "btnSaveThoughtCfg", "debugPortStatus", "btnEnsureDebugPort", "archiveSummary", "btnScanArchive",
@@ -71,10 +73,10 @@
   let debounceTimer = null, toastTimer = null, stateInFlight = false;
   let isInteracting = false, currentTab = "wallpaper", currentUsageRange = "today";
   let scannedArchivableIds = [];
-  // 差分签名缓存：避免 4s 轮询稳态下反复重建 DOM 节点
   const sig = { theme: "", recent: "", glassPick: "", glassRegions: "", fontAccent: "", fontRoles: "", modPills: "", archive: "" };
 
   const setError = (msg) => {
+    if (!el.errorBanner) return;
     el.errorBanner.textContent = msg || "";
     el.errorBanner.classList.toggle("hidden", !msg);
   };
@@ -83,7 +85,7 @@
     clearTimeout(toastTimer);
     el.toastBanner.textContent = msg;
     el.toastBanner.classList.remove("hidden");
-    toastTimer = setTimeout(() => el.toastBanner.classList.add("hidden"), 3200);
+    toastTimer = setTimeout(() => el.toastBanner.classList.add("hidden"), 3400);
   };
   const formatCompactNumber = (num) => {
     const n = Number(num || 0);
@@ -121,7 +123,15 @@
   const setSwitchState = (btn, checked) => { if (btn) btn.setAttribute("aria-checked", checked ? "true" : "false"); };
   const isSwitchChecked = (btn) => btn?.getAttribute("aria-checked") === "true";
   const getFeaturePath = (features, dotted) => { const [s, k] = dotted.split("."); return features?.[s]?.[k]; };
-  const buildFeaturePatch = (dotted, value) => { const [s, k] = dotted.split("."); return { features: { [s]: { [k]: value } } }; };
+  const buildFeaturePatch = (dotted, value) => {
+    const [s, k] = dotted.split(".");
+    const patch = { features: { [s]: { [k]: value } } };
+    // 防冲突联动：开启底栏遥测时若历史配置停留在 barMode=off，自动恢复 auto
+    if (dotted === "telemetry.enabled" && value === true && latestState?.settings?.features?.telemetry?.barMode === "off") {
+      patch.features.telemetry.barMode = "auto";
+    }
+    return patch;
+  };
 
   const scheduleSave = (patch) => {
     clearTimeout(debounceTimer);
@@ -141,8 +151,8 @@
       t.setAttribute("aria-selected", String(on));
     }
     for (const p of el.panels) p.classList.toggle("hidden", p.dataset.panel !== target);
-    if (target === "telemetry") loadUsageCard().catch(() => {});
-    else if (target === "enhance") loadSystemMaint().catch(() => {});
+    if (target === "workbench") loadUsageCard().catch(() => {});
+    else if (target === "system") loadSystemMaint().catch(() => {});
   }
 
   // ── 四表面态精准检测（dark / light / glass-dark / glass-light）与主题同步 ──
@@ -325,7 +335,7 @@
     fontPicker = { el: picker, onDoc };
   }
 
-  // ── 预览与各区域渲染（全量差分守卫，消除稳态 DOM 抖动） ──
+  // ── 预览与各区域渲染（全量差分守卫） ──
   function updatePreviewMedia(state) {
     const s = state.settings, media = state.activeMedia || {};
     const isVideo = media.mediaKind === "video" && !media.wallpaperError && media.mediaUrl;
@@ -337,7 +347,6 @@
     if (isVideo) {
       el.previewImg.classList.add("hidden");
       el.previewVideo.classList.remove("hidden");
-      // 预览窗仅定格首帧，避免与宿主并发解码两路 4K 视频流
       el.previewVideo.autoplay = false;
       el.previewVideo.loop = false;
       el.previewVideo.muted = true;
@@ -373,8 +382,7 @@
     target.style.opacity = opacity;
     target.style.transform = transform;
 
-    const veilPct = Number(s.glass?.veil || 0);
-    const scrimAlpha = veilPct > 0 ? Math.min(0.95, veilPct / 100) : Math.max(0, Math.min(0.6, (s.scrim ?? 12) / 100));
+    const scrimAlpha = Math.max(0, Math.min(0.6, (s.scrim ?? 12) / 100));
     el.previewScrim.style.background = `linear-gradient(180deg, rgba(16, 17, 24, ${scrimAlpha * 0.45}), rgba(10, 12, 18, ${scrimAlpha * 0.8}))`;
   }
 
@@ -407,7 +415,7 @@
   }
 
   function renderGlassControls(s) {
-    const g = s.glass || { themeStyle: "star-neko", tint: "#ffffff", veil: 0, radius: 16, regions: {} };
+    const g = s.glass || { themeStyle: "star-neko", tint: "#ffffff", radius: 16, regions: {} };
     const themeStyle = g.themeStyle === "official" ? "official" : "star-neko";
     for (const btn of el.themeStyleBtns) btn.classList.toggle("active", btn.dataset.themeStyle === themeStyle);
     const regions = g.regions || {};
@@ -465,10 +473,6 @@
         el.glassRegionList.appendChild(row);
       }
     }
-
-    const veilVal = Number(g.veil || 0);
-    if (!isInteracting) el.rngGlassVeil.value = String(veilVal);
-    el.valGlassVeil.textContent = veilVal > 0 ? veilVal + "%" : "自动";
 
     const rawRadius = Number(g.radius);
     const radiusVal = Number.isFinite(rawRadius) ? Math.min(24, Math.max(8, Math.round(rawRadius))) : 16;
@@ -538,11 +542,14 @@
 
   function renderFeatureControls(state) {
     const s = state.settings || {}, f = s.features || {};
-    const pet = f.embeddedPet || {}, wb = f.workbench || {}, i18n = f.i18n || {}, tel = f.telemetry || {};
+    const pet = f.embeddedPet || {}, wb = f.workbench || {}, i18n = f.i18n || {}, tel = f.telemetry || {}, fx = f.motionFx || {}, beam = f.composerBeam || {}, eff = f.effortSlider || {};
+    const telOn = Boolean(tel.enabled && tel.barMode !== "off");
+    const fxOn = Boolean(fx.inkStreamFade || fx.semanticAura || fx.smoothCaret || fx.unreadBadge || beam.enabled || beam.quotaHalo);
     const pills = [
       ["壁纸", Boolean(s.enabled)],
-      ["遥测", Boolean(tel.enabled && tel.barMode !== "off")],
+      ["动效", fxOn],
       ["猫宠", Boolean(pet.enabled)],
+      ["遥测", telOn],
       ["汉化", i18n.mode !== "off"],
       ["工作台", Boolean(wb.codeFold || wb.contextMenu || wb.inlineDiff || wb.fullTextSearch)],
     ];
@@ -558,8 +565,31 @@
     el.embeddedPetBadge.textContent = pet.enabled ? "已内置运行" : "已关闭";
     el.embeddedPetBadge.className = pet.enabled ? "ss-tag ss-tag-ok" : "ss-tag";
 
-    for (const btn of el.featureToggles) setSwitchState(btn, Boolean(getFeaturePath(f, btn.dataset.fkey)));
-    for (const btn of el.featureOptionBtns) btn.classList.toggle("active", String(getFeaturePath(f, btn.dataset.fopt) ?? "") === String(btn.dataset.val));
+    for (const btn of el.featureToggles) {
+      if (btn.dataset.fkey === "telemetry.enabled") {
+        setSwitchState(btn, telOn);
+      } else {
+        setSwitchState(btn, Boolean(getFeaturePath(f, btn.dataset.fkey)));
+      }
+    }
+    for (const btn of el.featureOptionBtns) {
+      const curVal = getFeaturePath(f, btn.dataset.fopt);
+      const effectiveVal = btn.dataset.fopt === "telemetry.barMode" && curVal === "off" ? "auto" : curVal;
+      btn.classList.toggle("active", String(effectiveVal ?? "") === String(btn.dataset.val));
+    }
+
+    // 防冲突联动显隐：禁用主开关时自动收起/灰显附属子项
+    el.beamPaletteRow?.classList.toggle("hidden", !beam.enabled);
+    el.petPokeRow?.classList.toggle("hidden", !pet.enabled);
+    el.petConfigCard?.classList.toggle("hidden", !pet.enabled);
+    el.petInteractCard?.classList.toggle("hidden", !pet.enabled);
+    const isFreeDock = pet.dock === "free";
+    el.petSnapRow?.classList.toggle("hidden", isFreeDock);
+    el.petSoundDetails?.classList.toggle("hidden", pet.soundEnabled === false);
+    el.telemetrySubOpts?.classList.toggle("hidden", !telOn);
+    el.vialStyleRow?.classList.toggle("hidden", !tel.vialEnabled);
+    el.effortSubOpts?.classList.toggle("hidden", !eff.enabled);
+    el.i18nSubOpts?.classList.toggle("hidden", i18n.mode === "off");
 
     const scale = Number(pet.scale ?? 100), opacity = Number(pet.opacity ?? 100), volume = Number(pet.volume ?? 60);
     if (!isInteracting) {
@@ -580,7 +610,7 @@
     if (document.activeElement !== el.inputThoughtApiKey) el.inputThoughtApiKey.value = wb.thoughtApiKey || "";
     el.legacyWidgetBox.classList.toggle("hidden", !state.widget?.running);
 
-    const verStr = state.pluginVersion ? `v${String(state.pluginVersion).replace(/^v/i, "")}` : "v0.4.0";
+    const verStr = state.pluginVersion ? `v${String(state.pluginVersion).replace(/^v/i, "")}` : "v0.4.6";
     if (el.pluginVersionText) el.pluginVersionText.textContent = verStr;
     if (el.updateCurVer) el.updateCurVer.textContent = verStr;
 
@@ -871,21 +901,42 @@
     });
     input.addEventListener("change", () => { isInteracting = false; onCommit(Number(input.value)); });
   };
-  // 防止点击滑块未改变值或拖出窗口导致 isInteracting 永久死锁
   const clearStuckInteraction = () => { if (!fontPicker && !dragging) isInteracting = false; };
   window.addEventListener("pointerup", clearStuckInteraction, { passive: true });
   window.addEventListener("pointercancel", clearStuckInteraction, { passive: true });
   window.addEventListener("blur", clearStuckInteraction);
 
   for (const tab of el.tabs) tab.addEventListener("click", () => switchTab(tab.dataset.tab));
-  el.btnRefresh.addEventListener("click", async () => {
+
+  // 真·热重载：清除缓存并强制重新注入壁纸与所有功能模块
+  async function runForceReload(triggerBtn) {
+    const isIcon = triggerBtn === el.btnRefresh;
+    const oldText = triggerBtn?.textContent || "";
+    if (el.btnRefresh) el.btnRefresh.classList.add("is-busy");
+    if (el.btnForceReloadAll) { el.btnForceReloadAll.disabled = true; el.btnForceReloadAll.textContent = "热重载中…"; }
     try {
       setError("");
-      renderState(await requestJson("/api/refresh", "POST", {}));
-      if (currentTab === "telemetry") loadUsageCard();
-      if (currentTab === "enhance") loadSystemMaint();
-    } catch (err) { setError(err.message); }
-  });
+      const st = await requestJson("/api/refresh", "POST", { force: true });
+      renderState(st);
+      if (currentTab === "workbench") loadUsageCard().catch(() => {});
+      if (currentTab === "system") loadSystemMaint().catch(() => {});
+      if (st?.status?.connected) {
+        showToast("已重新连接宿主并热重载全部启用的皮肤与模块");
+      } else {
+        setError(st?.status?.message || "暂未连接到 Antigravity 调试端口，请先使用「调试重启」");
+      }
+    } catch (err) {
+      setError("热重载失败：" + err.message);
+    } finally {
+      if (el.btnRefresh) el.btnRefresh.classList.remove("is-busy");
+      if (el.btnForceReloadAll) {
+        el.btnForceReloadAll.disabled = false;
+        el.btnForceReloadAll.textContent = isIcon ? "立即热重载" : (oldText || "立即热重载");
+      }
+    }
+  }
+  el.btnRefresh?.addEventListener("click", () => runForceReload(el.btnRefresh));
+  el.btnForceReloadAll?.addEventListener("click", () => runForceReload(el.btnForceReloadAll));
 
   el.btnExportConfig.addEventListener("click", async () => {
     try {
@@ -918,8 +969,17 @@
       try {
         setError("");
         const res = await requestJson("/api/relaunch-host", "POST", {});
-        if (res && res.ok === false) { setError(res.error || "重启失败"); btn.disabled = false; btn.textContent = oldText; }
-      } catch (err) { setError(err.message); btn.disabled = false; btn.textContent = oldText; }
+        if (res && res.ok === false) {
+          setError(res.error || "重启失败");
+          btn.disabled = false; btn.textContent = oldText;
+        } else {
+          showToast(res?.message || "正在以调试模式重启 Antigravity，请稍候…");
+          setTimeout(() => { btn.disabled = false; btn.textContent = oldText; }, 7500);
+        }
+      } catch (err) {
+        setError(err.message);
+        btn.disabled = false; btn.textContent = oldText;
+      }
     });
   }
 
@@ -957,9 +1017,14 @@
     [el.rngScrim, "scrim", (v) => `${Math.round(v)}%`, el.valScrim],
     [el.rngZoom, "zoom", (v) => `${Number(v).toFixed(2)}x`, el.valZoom],
   ]) {
-    bindRange(input, output, fmt, (v) => saveSettings({ [key]: v }), (v) => {
-      if (latestState) { latestState.settings[key] = v; updatePreviewMedia(latestState); }
-    });
+    bindRange(
+      input,
+      output,
+      fmt,
+      // 拖动唯一暗幕遮罩时自动清零遗留 glass.veil，彻底消除两者互相覆盖的冲突
+      (v) => saveSettings(key === "scrim" ? { scrim: v, glass: { veil: 0 } } : { [key]: v }),
+      (v) => { if (latestState) { latestState.settings[key] = v; updatePreviewMedia(latestState); } }
+    );
   }
 
   for (const btn of el.themeStyleBtns) btn.addEventListener("click", () => saveSettings({ glass: { themeStyle: btn.dataset.themeStyle } }));
@@ -969,7 +1034,6 @@
       if (shape) saveSettings({ glass: { regions: Object.fromEntries(Object.entries(shape).map(([k, [fill, blur]]) => [k, { fill, blur }])) } });
     });
   }
-  bindRange(el.rngGlassVeil, el.valGlassVeil, (v) => (v > 0 ? v + "%" : "自动"), (v) => saveSettings({ glass: { veil: v } }));
   bindRange(el.rngGlassRadius, el.valGlassRadius, (v) => v + "px", (v) => saveSettings({ glass: { radius: v } }), (v) => {
     document.documentElement.style.setProperty("--ss-radius", v + "px");
   });
@@ -998,7 +1062,7 @@
   el.btnPokePet.addEventListener("click", async () => {
     try {
       setError("");
-      const res = await requestJson("/api/maomao/pet-poke", "POST", { kind: "petting" });
+      const res = await requestJson("/api/maomao/pet-poke", "POST", { kind: "random" });
       if (res.ok) showToast(res.line ? `猫猫说：「${res.line}」` : "已戳一下内置猫娘～");
       else setError(res.error || "内置猫娘尚未挂载到宿主窗口");
     } catch (err) { setError(err.message); }
@@ -1021,7 +1085,7 @@
       setError("");
       const res = await requestJson("/api/maomao/system/ensure-debug-port", "POST", {});
       el.debugPortStatus.textContent = res.message || (res.ok ? "快捷方式已修复" : "修复未完成");
-      if (res.ok) showToast("快捷方式调试参数校验/修复完成");
+      if (res.ok) { showToast("快捷方式调试参数校验/修复完成"); loadSystemMaint(); }
       else setError(res.error || res.message || "快捷方式修复失败");
     } catch (err) { setError(err.message); }
   });
@@ -1067,7 +1131,7 @@
     } catch (err) { setError(err.message); }
   });
   el.pluginVersionPill?.addEventListener("click", () => {
-    switchTab("enhance");
+    switchTab("system");
     el.pluginUpdateCard?.scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
@@ -1076,9 +1140,17 @@
     if (btn) { btn.disabled = true; btn.textContent = syncRemote ? "同步重载中…" : "重载中…"; }
     try {
       setError("");
-      const res = await requestJson("/api/i18n/reload", "POST", { syncRemote, forceReinject: false });
+      const res = await requestJson("/api/i18n/reload", "POST", { syncRemote, forceReinject: true });
       if (res.state) renderState(res.state);
-      showToast(`汉化重载完成（覆盖词条 ${res.overrideCount || 0} 条${res.swarmFramesReloaded ? `，Swarm 面板 ${res.swarmFramesReloaded} 个` : ""}）`);
+      if (res.ok === false) {
+        setError(res.error || "汉化重载未执行");
+      } else if (syncRemote && !res.remoteSynced && res.syncMessage) {
+        setError(`远程词典同步未成功（${res.syncMessage}），已使用本地词典完成重载`);
+      } else if (!res.hostReloaded) {
+        setError("宿主窗口尚未连接，未能重新注入汉化模块");
+      } else {
+        showToast(`汉化已强制重载（覆盖词条 ${res.overrideCount || 0} 条${res.swarmFramesReloaded ? `，Swarm 面板 ${res.swarmFramesReloaded} 个` : ""}）`);
+      }
     } catch (err) { setError("汉化重载失败：" + err.message); }
     finally { if (btn) { btn.disabled = false; btn.textContent = oldText; } }
   };
@@ -1149,7 +1221,7 @@
   setInterval(() => {
     if (!document.hidden && !dragging && !isInteracting) {
       fetchState();
-      if (currentTab === "telemetry") loadUsageCard();
+      if (currentTab === "workbench") loadUsageCard();
     }
   }, 4000);
 })();

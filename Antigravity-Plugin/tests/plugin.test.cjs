@@ -346,9 +346,14 @@ test("v0.4.0 plugin manifest uses 喵言喵语 branding, bundles cat-pet & host 
   const html = fs.readFileSync(path.join(pluginRoot, "sidecars/star-suite/web/index.html"), "utf8");
   assert.match(html, /<title>喵言喵语<\/title>/);
   assert.match(html, /<h1>喵言喵语<\/h1>/);
-  for (const tab of ["wallpaper", "glass", "telemetry", "pet", "enhance"]) {
+  for (const tab of ["wallpaper", "glass", "pet", "workbench", "system"]) {
     assert.match(html, new RegExp(`data-tab=["']${tab}["']`));
   }
+  // Conflict-free panel layout: collapsible 6-region glass fold, force reload center, no duplicate veil slider or barMode=off pill
+  assert.match(html, /id=["']glassRegionsFold["']/);
+  assert.match(html, /id=["']btnForceReloadAll["']/);
+  assert.equal(html.includes('id="rngGlassVeil"'), false, "Duplicate glass.veil slider must be removed to avoid scrim conflict");
+  assert.equal(html.includes('data-fopt="telemetry.barMode" data-val="off"'), false, "Redundant barMode=off pill must be removed");
   // All checkboxes replaced by glass button[role=switch], outlineRail removed, telemetry tab deduplicated
   assert.doesNotMatch(html, /<input[^>]+type=["']checkbox["']/i);
   assert.match(html, /<button[^>]+class=["'][^"']*toggle-btn[^"']*["'][^>]+role=["']switch["']/);
@@ -402,6 +407,13 @@ test("v0.4.0 plugin manifest uses 喵言喵语 branding, bundles cat-pet & host 
     "src/host/modules/host-i18n.cjs",
     "src/host/modules/workbench-enhancer.cjs",
     "assets/cat-pet/frames/idle.png",
+    "assets/cat-pet/frames/bite-soft.png",
+    "assets/cat-pet/frames/hiss-soft.png",
+    "assets/cat-pet/effects/bubble-star.png",
+    "assets/cat-pet/effects/bubble-mini-gemini-seated.png",
+    "assets/cat-pet/effects/click-star-candy.png",
+    "assets/cat-pet/effects/gemini-cue-tail.png",
+    "assets/cat-pet/stickers/laugh.png",
     "assets/cat-pet/audio/original-press.wav",
     "assets/cat-pet/dialogue/zh-CN.json",
   ]) {

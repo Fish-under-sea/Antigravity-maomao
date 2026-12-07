@@ -315,6 +315,24 @@ html[data-ss-surface="dark"] .ss-glass-card::before, html[data-ss-surface="light
 .toggle-btn-pill[aria-checked="true"] .toggle-dot { background: var(--ss-toggle-dot-on); box-shadow: 0 0 8px color-mix(in srgb, var(--ss-accent) 68%, transparent); }
 
 .ss-icon-btn { width: 26px; height: 26px; border-radius: 999px; border: 1px solid var(--ss-control-line); background: var(--ss-control-bg); color: var(--ss-fg); cursor: pointer; display: grid; place-items: center; font-size: 13px; }
+.ss-icon-btn.is-busy { animation: ss-spin 0.75s linear infinite; pointer-events: none; opacity: 0.75; }
+@keyframes ss-spin { to { transform: rotate(360deg); } }
+.ss-sub-group { padding-left: 10px; margin-left: 2px; border-left: 2px solid color-mix(in srgb, var(--ss-accent) 28%, var(--ss-inner-line)); }
+.ss-sub-group.is-dimmed { opacity: 0.45; pointer-events: none; }
+.ss-row.is-dimmed { opacity: 0.48; }
+.ss-sliders-inline { padding: 2px 0 8px; border-bottom: 1px solid var(--ss-inner-line); }
+.ss-fold { margin-top: 6px; border-top: 1px solid var(--ss-inner-line); padding-top: 6px; }
+.ss-fold-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  cursor: pointer; list-style: none; user-select: none; padding: 4px 2px;
+  font-size: 11.8px; font-weight: 600; color: var(--ss-fg-2);
+}
+.ss-fold-summary::-webkit-details-marker { display: none; }
+.ss-fold-summary:hover { color: var(--ss-fg); }
+.ss-fold-hint { font-size: 10.8px; font-weight: 500; color: var(--ss-muted); display: inline-flex; align-items: center; gap: 4px; }
+.ss-fold-hint::after { content: "▾"; display: inline-block; transition: transform 160ms ease; }
+.ss-fold[open] .ss-fold-hint::after { transform: rotate(180deg); }
+.ss-fold-body { padding-top: 4px; }
 .ss-banner { padding: 7px 11px; border-radius: var(--ss-radius-inner); font-size: 12px; }
 .ss-banner-error { background: var(--ss-danger-bg); border: 1px solid var(--ss-danger-border); color: var(--ss-danger); }
 .ss-banner-ok { background: var(--ss-ok-bg); border: 1px solid var(--ss-ok-border); color: var(--ss-ok); }

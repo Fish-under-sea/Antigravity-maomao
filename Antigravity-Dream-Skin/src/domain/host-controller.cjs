@@ -390,6 +390,32 @@ class HostController {
     return this.inflight;
   }
 
+  async forceReload() {
+    if (this.stopping) return this.status;
+    this.revision += 1;
+    this.signature = null;
+    this._cachedPayload = null;
+    this._lastFrameListAt = 0;
+    this.frameBackoff.clear();
+    this.frameStates.clear();
+    this.swarmI18nStates.clear();
+    this.#refreshDiskI18nModules();
+    if (this.client && !this.client.closed) {
+      try {
+        await this.destroyFeatureModules();
+      } catch {}
+      try {
+        await this.client.evaluate(
+          `(()=>{const w=window.__agyDreamSkinV2;if(w&&(w.owner===${JSON.stringify(this.owner)}||String(w.owner||"").startsWith("antigravity-star-suite-"))){try{w.destroy()}catch{}}})()`
+        );
+      } catch {}
+    } else {
+      this.featureStates.clear();
+    }
+    await this.tick();
+    return this.status;
+  }
+
   async drain() {
     let revision;
     do {
