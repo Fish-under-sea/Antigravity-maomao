@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const UNIFIED_DATA_DIR_NAME = "maomao-wallpaper";
+const UNIFIED_DATA_DIR_NAME = "antigravity-star-suite";
 
 function canonicalPath(p) {
   const resolved = path.resolve(String(p || ""));
@@ -28,8 +28,8 @@ function resolveAgyAppDataDir(appDataDir, opts = {}) {
 }
 
 /**
- * 解析统一收口后的 maomao 壁纸数据目录：
- * <ANTIGRAVITY_APP_DATA_DIR>/plugin_data/maomao-wallpaper
+ * 解析统一收口后的插件数据目录（须与 plugin.json 的 name 一致，防止宿主启动清理）：
+ * <ANTIGRAVITY_APP_DATA_DIR>/plugin_data/antigravity-star-suite
  */
 function resolveUnifiedDataDir(opts = {}) {
   if (typeof opts.dataDir === "string" && opts.dataDir.trim()) {
@@ -95,9 +95,9 @@ function getLegacyDataDirs(opts = {}) {
   const home = typeof opts.homeDir === "string" && opts.homeDir.trim() ? opts.homeDir.trim() : os.homedir();
   const agyAppDir = resolveAgyAppDataDir(opts.appDataDir, opts);
   return {
+    maomaoWallpaperDir: path.join(agyAppDir, "plugin_data", "maomao-wallpaper"),
     dreamSkinDir: path.join(home, ".antigravity-dream-skin"),
     catWidgetDir: path.join(home, ".antigravity-cat-widget"),
-    oldPluginDataDir: path.join(agyAppDir, "plugin_data", "antigravity-star-suite"),
   };
 }
 
@@ -188,12 +188,19 @@ function migrateLegacyStorage(opts = {}) {
   const migrated = [];
   const errors = [];
 
+  // 优先迁移较新的 maomao-wallpaper 目录，再兜底迁移更早期的独立版目录（已存在目标不覆盖）
   const fileMappings = [
+    [path.join(legacy.maomaoWallpaperDir, "settings.json"), path.join(targetDir, "settings.json")],
+    [path.join(legacy.maomaoWallpaperDir, "host-state.json"), path.join(targetDir, "host-state.json")],
+    [path.join(legacy.maomaoWallpaperDir, "i18n-override.json"), path.join(targetDir, "i18n-override.json")],
+    [path.join(legacy.maomaoWallpaperDir, "quota-cache.json"), path.join(targetDir, "quota-cache.json")],
+    [path.join(legacy.maomaoWallpaperDir, "widget-settings.json"), path.join(targetDir, "widget-settings.json")],
+    [path.join(legacy.maomaoWallpaperDir, "widget-usage-v2.json"), path.join(targetDir, "widget-usage-v2.json")],
+    [path.join(legacy.maomaoWallpaperDir, "startup.log"), path.join(targetDir, "startup.log")],
     [path.join(legacy.dreamSkinDir, "settings.json"), path.join(targetDir, "settings.json")],
     [path.join(legacy.dreamSkinDir, "host-state.json"), path.join(targetDir, "host-state.json")],
     [path.join(legacy.dreamSkinDir, "i18n-override.json"), path.join(targetDir, "i18n-override.json")],
     [path.join(legacy.dreamSkinDir, "startup.log"), path.join(targetDir, "startup.log")],
-    [path.join(legacy.oldPluginDataDir, "quota-cache.json"), path.join(targetDir, "quota-cache.json")],
     [path.join(legacy.catWidgetDir, "settings.json"), path.join(targetDir, "widget-settings.json")],
     [path.join(legacy.catWidgetDir, "usage-v2.json"), path.join(targetDir, "widget-usage-v2.json")],
   ];
@@ -210,7 +217,7 @@ function migrateLegacyStorage(opts = {}) {
   }
 
   // 合并迁移历史子智能体归档目录
-  const oldArchives = path.join(legacy.oldPluginDataDir, "subagent-archives");
+  const oldArchives = path.join(legacy.maomaoWallpaperDir, "subagent-archives");
   if (fs.existsSync(oldArchives)) {
     copyDirMergeVerified(oldArchives, path.join(targetDir, "subagent-archives"), migrated, errors, force);
   }

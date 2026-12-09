@@ -272,13 +272,13 @@ test("moat: i18n red-line guard blocks mixed-case model names and effort labels 
 // =========================================================================
 // 6. Unified Storage Path Resolution, Atomic Migration & Clean Legacy Deletion
 // =========================================================================
-test("moat: shared/paths unifies storage under plugin_data/maomao-wallpaper, migrates all legacy configs atomically, and deletes legacy dirs cleanly", async () => {
+test("moat: shared/paths unifies storage under plugin_data/antigravity-star-suite (matching plugin.json name), migrates legacy configs atomically, and deletes legacy dirs cleanly", async () => {
   const sharedPaths = require("../../shared/paths.cjs");
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "maomao-paths-home-"));
   try {
     const fakeAgyDir = path.join(fakeHome, ".gemini", "antigravity");
     const unifiedDir = sharedPaths.resolveUnifiedDataDir({ homeDir: fakeHome });
-    assert.equal(unifiedDir, path.join(fakeAgyDir, "plugin_data", "maomao-wallpaper"));
+    assert.equal(unifiedDir, path.join(fakeAgyDir, "plugin_data", "antigravity-star-suite"));
     assert.equal(
       sharedPaths.getSettingsFilePath({ homeDir: fakeHome, ignoreEnv: true }),
       path.join(unifiedDir, "settings.json")
@@ -288,21 +288,22 @@ test("moat: shared/paths unifies storage under plugin_data/maomao-wallpaper, mig
       path.join(unifiedDir, "quota-cache.json")
     );
 
-    // Seed all 3 scattered legacy directories
+    // Seed all 3 scattered/old-named legacy directories
     const legacyDream = path.join(fakeHome, ".antigravity-dream-skin");
     const legacyWidget = path.join(fakeHome, ".antigravity-cat-widget");
-    const legacyOldPlugin = path.join(fakeAgyDir, "plugin_data", "antigravity-star-suite");
+    const legacyMaomao = path.join(fakeAgyDir, "plugin_data", "maomao-wallpaper");
 
     fs.mkdirSync(path.join(legacyDream, "runtime", "Cache"), { recursive: true });
-    fs.writeFileSync(path.join(legacyDream, "settings.json"), JSON.stringify({ enabled: true, mediaType: "video", customMediaPath: "D:\\clip.mp4" }), "utf8");
+    fs.writeFileSync(path.join(legacyDream, "settings.json"), JSON.stringify({ enabled: false, mediaType: "preset" }), "utf8");
     fs.writeFileSync(path.join(legacyDream, "host-state.json"), JSON.stringify({ agyVersion: "2.38.0" }), "utf8");
     fs.writeFileSync(path.join(legacyDream, "i18n-override.json"), JSON.stringify({ "Custom Btn": "自定义按钮" }), "utf8");
     fs.writeFileSync(path.join(legacyDream, "star-suite-sidecar.pid.json"), JSON.stringify({ pid: 99999 }), "utf8");
     fs.writeFileSync(path.join(legacyDream, "runtime", "Cache", "junk.bin"), Buffer.alloc(1024, 0x7f));
 
-    fs.mkdirSync(path.join(legacyOldPlugin, "subagent-archives", "batch-001"), { recursive: true });
-    fs.writeFileSync(path.join(legacyOldPlugin, "quota-cache.json"), JSON.stringify({ groups: [{ id: "gemini-pro" }] }), "utf8");
-    fs.writeFileSync(path.join(legacyOldPlugin, "subagent-archives", "batch-001", "manifest.json"), JSON.stringify({ batchId: "batch-001" }), "utf8");
+    fs.mkdirSync(path.join(legacyMaomao, "subagent-archives", "batch-001"), { recursive: true });
+    fs.writeFileSync(path.join(legacyMaomao, "settings.json"), JSON.stringify({ enabled: true, mediaType: "video", customMediaPath: "D:\\clip.mp4" }), "utf8");
+    fs.writeFileSync(path.join(legacyMaomao, "quota-cache.json"), JSON.stringify({ groups: [{ id: "gemini-pro" }] }), "utf8");
+    fs.writeFileSync(path.join(legacyMaomao, "subagent-archives", "batch-001", "manifest.json"), JSON.stringify({ batchId: "batch-001" }), "utf8");
 
     fs.mkdirSync(legacyWidget, { recursive: true });
     fs.writeFileSync(path.join(legacyWidget, "settings.json"), JSON.stringify({ scale: 180 }), "utf8");
@@ -315,7 +316,7 @@ test("moat: shared/paths unifies storage under plugin_data/maomao-wallpaper, mig
     assert.equal(res1.errors.length, 0);
     assert.equal(res1.deletedDirs.length, 3);
 
-    // Verify all user files migrated intact
+    // Verify newer maomao-wallpaper settings & archives win over older legacy fallback
     assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "settings.json"), "utf8")).customMediaPath, "D:\\clip.mp4");
     assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "host-state.json"), "utf8")).agyVersion, "2.38.0");
     assert.equal(JSON.parse(fs.readFileSync(path.join(unifiedDir, "i18n-override.json"), "utf8"))["Custom Btn"], "自定义按钮");
@@ -331,7 +332,7 @@ test("moat: shared/paths unifies storage under plugin_data/maomao-wallpaper, mig
     // All 3 legacy directories must be completely removed
     assert.equal(fs.existsSync(legacyDream), false);
     assert.equal(fs.existsSync(legacyWidget), false);
-    assert.equal(fs.existsSync(legacyOldPlugin), false);
+    assert.equal(fs.existsSync(legacyMaomao), false);
 
     // Idempotent second run
     const res2 = sharedPaths.migrateLegacyStorage({ homeDir: fakeHome, deleteLegacy: true });

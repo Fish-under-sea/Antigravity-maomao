@@ -87,10 +87,10 @@ npm run start:skin
 
 | Data | Location |
 | --- | --- |
-| Unified plugin settings, telemetry index & quota cache | `%USERPROFILE%/.gemini/antigravity/plugin_data/maomao-wallpaper/` |
+| Unified plugin settings, telemetry index & quota cache | `%USERPROFILE%/.gemini/antigravity/plugin_data/antigravity-star-suite/` |
 | Local host conversations & logs (read-only) | `%USERPROFILE%/.gemini/antigravity/brain/`, `conversations/` |
 
-> **Automatic Migration**: Starting with `v0.4.5`, all plugin and pet settings are consolidated under `plugin_data/maomao-wallpaper/`. Installing or upgrading atomically migrates any legacy directories (`~/.antigravity-dream-skin/`, `~/.antigravity-cat-widget/`, `~/.gemini/antigravity/plugin_data/antigravity-star-suite/`) and removes them once verified.
+> **Automatic Migration**: All plugin and pet settings are consolidated under Antigravity's official plugin data directory `plugin_data/antigravity-star-suite/` (matching `plugin.json` `name` so the host never purges it on startup). Installing or upgrading atomically migrates any legacy directories (`~/.antigravity-dream-skin/`, `~/.antigravity-cat-widget/`, `~/.gemini/antigravity/plugin_data/maomao-wallpaper/`) and removes them once verified.
 
 No conversation content is ever uploaded, and no API keys or auth tokens are stored. If a forced kill leaves temporary styles behind, reloading or restarting Antigravity clears them.
 

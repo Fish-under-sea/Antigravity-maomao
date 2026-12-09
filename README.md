@@ -87,10 +87,10 @@ npm run start:skin
 
 | 数据 | 位置 |
 | --- | --- |
-| 插件统一配置、遥测增量索引与配额缓存 | `%USERPROFILE%/.gemini/antigravity/plugin_data/maomao-wallpaper/` |
+| 插件统一配置、遥测增量索引与配额缓存 | `%USERPROFILE%/.gemini/antigravity/plugin_data/antigravity-star-suite/` |
 | 本机原始会话与日志（只读） | `%USERPROFILE%/.gemini/antigravity/brain/`、`conversations/` |
 
-> **自动迁移**：`v0.4.5` 起全部插件与桌宠配置统一收口于 `plugin_data/maomao-wallpaper/`；升级安装或首次启动时会自动原子迁移旧目录（`~/.antigravity-dream-skin/`、`~/.antigravity-cat-widget/`、`~/.gemini/antigravity/plugin_data/antigravity-star-suite/`）内的数据并在校验无误后清理旧目录。
+> **自动迁移**：全部插件与桌宠配置统一收口于官方插件数据目录 `plugin_data/antigravity-star-suite/`（与 `plugin.json` 的 `name` 一致，防止 Antigravity 宿主启动时误删）；升级安装或首次启动时会自动原子迁移旧目录（`~/.antigravity-dream-skin/`、`~/.antigravity-cat-widget/`、`~/.gemini/antigravity/plugin_data/maomao-wallpaper/`）内的数据并在校验无误后清理旧目录。
 
 项目不向外部上传会话内容，不存储 API 密钥或登录令牌。强制结束导致临时样式残留时，刷新或重开宿主即可清除。
 
