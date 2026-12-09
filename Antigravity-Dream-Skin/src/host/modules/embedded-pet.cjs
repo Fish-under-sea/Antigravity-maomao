@@ -3,7 +3,7 @@
 // Serialized into the Antigravity host window via CDP (Function.prototype.toString()).
 // MUST remain 100% self-contained inside installEmbeddedPet (no external requires or closures).
 
-const EMBEDDED_PET_REV = 8;
+const EMBEDDED_PET_REV = 9;
 const EMBEDDED_PET_GLOBAL_KEY = "__agyMaomaoPet";
 
 const EMBEDDED_PET_ASSETS = {
@@ -23,7 +23,7 @@ const EMBEDDED_PET_ASSETS = {
 };
 
 function installEmbeddedPet(rawConfig) {
-  const GLOBAL_KEY = "__agyMaomaoPet", PET_REV = 8, ROOT_ID = "agy-maomao-pet-root";
+  const GLOBAL_KEY = "__agyMaomaoPet", PET_REV = 9, ROOT_ID = "agy-maomao-pet-root";
   const STORAGE_KEY = "agy.maomao.pet.pos.v1";
   const PAGE_STORAGE_KEY = "agy.maomao.pet.page.v1";
   const EDGE_MARGIN = 0, BOTTOM_MARGIN = 0, SNAP_RADIUS = 120, BASE_PET_WIDTH = 176, PET_ASPECT = 1146 / 1372;
@@ -688,9 +688,13 @@ function installEmbeddedPet(rawConfig) {
 .pet-bubble-mini{left:94%;top:26%;width:110px;pointer-events:auto;cursor:pointer;z-index:3;}
 .pet-bubble-mini:focus-visible{outline:2px solid #6851c6;outline-offset:2px;border-radius:14px;}
 .pet-bubble-star[data-failed="true"],.pet-bubble-mini[data-failed="true"]{display:none !important;}
+.pet-bubble-close{position:absolute;top:1px;right:74px;z-index:4;width:22px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1.5px solid #c3a8f6;background:linear-gradient(135deg,#fff9ff,#ede3ff);color:#7e57bd;box-shadow:0 2px 6px #6b49a82b,inset 0 0 6px #fff;cursor:pointer;pointer-events:auto;transition:transform 140ms ease,background 140ms ease,color 140ms ease,border-color 140ms ease;}
+.pet-bubble-close:hover{background:linear-gradient(135deg,#fff,#e5d4ff);color:#5c3899;border-color:#9e77eb;transform:scale(1.08);}
+.pet-bubble-close:active{transform:scale(.95);}
+.pet-bubble-close:focus-visible{outline:2px solid #6556ba;outline-offset:2px;}
 
 /* Grid rows inside the 306x190 oval */
-.pet-bubble-title-wrap{grid-row:1;grid-column:1;min-width:0;display:flex;justify-content:center;align-items:center;}
+.pet-bubble-title-wrap{grid-row:1;grid-column:1;min-width:0;padding:0 12px;display:flex;justify-content:center;align-items:center;}
 .pet-bubble[data-page="quota"] .pet-bubble-title-wrap{width:calc(100% - 26.4px);}
 .pet-bubble-title{font-size:16px;font-weight:700;color:#7950b6;letter-spacing:1px;text-shadow:0 0 12px #d8b5ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .pet-bubble-title[data-clickable="true"]{cursor:pointer;}
@@ -803,6 +807,8 @@ function installEmbeddedPet(rawConfig) {
   const bubbleEl = mk("section", "pet-bubble", { role: "status", "aria-live": "polite", "data-open": "false", "data-page": selectedPage, "aria-hidden": "true" });
   const bubbleStarImg = mk("img", "pet-bubble-star", { alt: "", draggable: "false" });
   const bubbleMiniImg = mk("img", "pet-bubble-mini", { role: "button", tabindex: "0", "aria-label": "查看缓存与上下文", alt: "", draggable: "false" });
+  const bubbleCloseBtn = mk("button", "pet-bubble-close", { type: "button", "aria-label": "关闭气泡", title: "关闭气泡" });
+  bubbleCloseBtn.innerHTML = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
   on(bubbleStarImg, "error", () => bubbleStarImg.setAttribute("data-failed", "true"));
   on(bubbleStarImg, "load", () => bubbleStarImg.removeAttribute("data-failed"));
   on(bubbleMiniImg, "error", () => bubbleMiniImg.setAttribute("data-failed", "true"));
@@ -864,7 +870,7 @@ function installEmbeddedPet(rawConfig) {
   const navNextBtn = mk("button", "pet-nav-next", { type: "button", "aria-label": "下一页" }, "›");
   navEl.append(navPrevBtn, navPageEl, navNextBtn);
 
-  bubbleEl.append(bubbleStarImg, bubbleMiniImg, bubbleTitleWrap, quotaEl, valueEl, detailEl, metaEl, historyEl, cachePanelEl, navEl);
+  bubbleEl.append(bubbleStarImg, bubbleMiniImg, bubbleCloseBtn, bubbleTitleWrap, quotaEl, valueEl, detailEl, metaEl, historyEl, cachePanelEl, navEl);
   bubbleAnchor.append(bubbleEl);
 
   // Cat hit surface, motion, tail, orbits, 6 frames + sticker layer
@@ -1492,7 +1498,20 @@ function installEmbeddedPet(rawConfig) {
     blinkTimer?.unref?.();
   }
 
-  // Bubble & Toolbar Interactions (exact upstream behavior)
+  // Bubble & Toolbar Interactions (exact upstream behavior + explicit close button)
+  function dismissBubble(e) {
+    e?.stopPropagation?.();
+    e?.preventDefault?.();
+    clearTimeout(noticeTimer);
+    noticeTimer = null;
+    noticeState = null;
+    try { bubbleCloseBtn.blur?.(); } catch {}
+    bubbleHover = false;
+    bubbleFocus = false;
+    closeBubble();
+  }
+  on(bubbleCloseBtn, "pointerdown", (e) => { e?.stopPropagation?.(); });
+  on(bubbleCloseBtn, "click", dismissBubble);
   on(navPrevBtn, "click", (e) => { e.stopPropagation?.(); navPrevBtn.blur?.(); selectPage(-1); });
   on(navNextBtn, "click", (e) => { e.stopPropagation?.(); navNextBtn.blur?.(); selectPage(1); });
   on(bubbleTitle, "click", (e) => {

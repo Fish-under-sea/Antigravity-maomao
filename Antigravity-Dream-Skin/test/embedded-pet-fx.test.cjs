@@ -480,17 +480,15 @@ test("embedded-pet: mounts Shadow DOM via CDP toString(), scales bubble proporti
     idleImg.dispatchEvent("load");
     assert.equal(stage.getAttribute("data-fallback"), null);
 
-    // Verify REV = 7 and right-dock vs left-dock orientation (exact Antigravity-Cat-Widget parity:
-    // native idle.png faces inward-left -> right-dock is unflipped transform:none, left-dock mirrors rotateY(180deg),
-    // and upstream oval star-crystal bubble is NEVER mirrored; hover toolbar removed for clean canvas!)
-    assert.equal(EMBEDDED_PET_REV, 8);
-    assert.equal(status.rev, 8);
+    // Verify REV = 9, right-dock vs left-dock orientation, explicit .pet-bubble-close button, and zero hover toolbar:
+    assert.equal(EMBEDDED_PET_REV, 9);
+    assert.equal(status.rev, 9);
     assert.equal(status.snap, true);
     const faceEl = shadow.querySelector(".pet-face");
     const bubbleEl = shadow.querySelector(".pet-bubble");
     const thinkingDotsEl = shadow.querySelector(".pet-thinking-dots");
     const petCss = shadow.querySelector("style").textContent;
-    assert.equal(shadow.querySelector(".pet-bubble-close"), null, "Upstream v0.2.20 bubble has no × close button");
+    assert.ok(shadow.querySelector(".pet-bubble-close"), "Bubble must provide explicit × close button");
     assert.equal(shadow.querySelector(".pet-tools"), null, "Hover toolbar must be removed so cat stays clean");
     assert.equal(status.facing, "right");
     assert.equal(status.mirrored, false);
@@ -940,6 +938,23 @@ test("embedded-pet: upstream 5-page star-crystal oval bubble (quota+context, tal
     assert.equal(shadow.querySelector(".pet-cache-ratio").textContent, "缓存命中 88%"); // 180000 / 204000
     assert.equal(shadow.querySelector(".pet-cache-track").children.length, 3);
 
+    // Explicit close button dismisses both carousel bubble and persistent notice without flipping pages
+    const closeBtn = shadow.querySelector(".pet-bubble-close");
+    assert.ok(closeBtn, "Bubble close button .pet-bubble-close must exist");
+    assert.equal(closeBtn.getAttribute("aria-label"), "关闭气泡");
+    closeBtn.dispatchEvent("click", { target: closeBtn });
+    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, false);
+    assert.equal(bubbleEl.getAttribute("data-open"), "false");
+    assert.equal(bubbleEl.getAttribute("aria-hidden"), "true");
+    assert.equal(env.win.__agyMaomaoPet.status().bubblePage, "cache");
+
+    env.win.__agyMaomaoPet.triggerQuip("thinking", { durationMs: 0 });
+    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, true);
+    assert.equal(env.win.__agyMaomaoPet.status().bubbleMode, "notice");
+    closeBtn.dispatchEvent("click", { target: closeBtn });
+    assert.equal(env.win.__agyMaomaoPet.status().bubbleOpen, false);
+    assert.equal(env.win.__agyMaomaoPet.status().bubbleMode, "cache");
+
     env.win.__agyMaomaoPet.destroy();
   } finally {
     env.win.__agyMaomaoPet?.destroy?.();
@@ -1021,7 +1036,7 @@ test("embedded-pet: tracks host surface state cleanly while preserving 100% upst
     const stage = shadow.querySelector(".pet-stage");
     const bubbleEl = shadow.querySelector(".pet-bubble");
 
-    assert.equal(stLight.rev, 8);
+    assert.equal(stLight.rev, EMBEDDED_PET_REV);
     assert.equal(stLight.surfaceMode, "light");
     assert.equal(stage.getAttribute("data-surface"), "light");
     assert.equal(bubbleEl.getAttribute("data-surface"), "light");
